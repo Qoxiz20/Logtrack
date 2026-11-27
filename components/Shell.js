@@ -14,7 +14,7 @@ const ITEMS = [
   { key: 'team', label: 'Team', href: '/people', icon: 'person', match: (p) => p.startsWith('/people') },
 ];
 
-export default function Shell({ title, subtitle, back, backLabel, children }) {
+export default function Shell({ title, subtitle, back, backLabel, actions, children }) {
   const pathname = usePathname() || '';
   const router = useRouter();
   const logout = async () => { await supabase.auth.signOut(); router.replace('/login'); };
@@ -50,9 +50,12 @@ export default function Shell({ title, subtitle, back, backLabel, children }) {
         <div className="max-w-3xl mx-auto md:mx-0 space-y-4">
           {back && <div className="-mb-2"><BackLink href={back}>{backLabel || 'Back'}</BackLink></div>}
           {title && (
-            <div>
-              <h1 className="text-[26px] md:text-2xl font-bold md:font-semibold leading-tight">{title}</h1>
-              {subtitle && <p className="text-[13px] text-muted mt-1">{subtitle}</p>}
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="text-[26px] md:text-2xl font-bold md:font-semibold leading-tight">{title}</h1>
+                {subtitle && <p className="text-[13px] text-muted mt-1">{subtitle}</p>}
+              </div>
+              {actions}
             </div>
           )}
           {children}
