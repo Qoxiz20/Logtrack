@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
-import NavDrawer from '@/components/NavDrawer';
+import Shell from '@/components/Shell';
+import { Chevron } from '@/components/Icons';
+import { Badge, Highlight, SkeletonList } from '@/components/ui';
 
-// Amendment 5: LogTrack home is now a list of month folders instead of a flat log list.
+// Home = a list of month folders.
 export default function Dashboard() {
   const router = useRouter();
   const [months, setMonths] = useState([]);
@@ -44,61 +46,40 @@ export default function Dashboard() {
     load();
   }, [router]);
 
-  async function handleLogout() {
-    await supabase.auth.signOut();
-    router.replace('/login');
-  }
+  const openTotal = months.reduce((n, m) => n + (m.total - m.completed), 0);
 
   return (
-    <div className="min-h-screen bg-paper">
-      <header className="bg-depot-900 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <NavDrawer />
-          <h1 className="font-display text-xl text-paper font-bold">LHG Wheels</h1>
-        </div>
-        <div className="flex gap-3">
-          <Link
-            href="/new-log"
-            className="bg-route text-white text-sm font-medium px-4 py-2 rounded-lg hover:opacity-90"
-          >
-            + New Dispatch Log
-          </Link>
-          <button onClick={handleLogout} className="text-depot-100/70 text-sm px-3 py-2 hover:text-paper">
-            Log out
-          </button>
-        </div>
-      </header>
+    <Shell title="Dispatch logs" subtitle="Pick a month to see its logs">
+      {loading && <SkeletonList rows={3} />}
 
-      <main className="max-w-2xl mx-auto px-4 py-8">
-        <h2 className="font-display text-2xl text-depot-900 mb-4">Dispatch Logs by Month</h2>
+      {!loading && openTotal > 0 && (
+        <Highlight tone="amber">{openTotal} log{openTotal === 1 ? '' : 's'} still open</Highlight>
+      )}
 
-        {loading && <p className="text-depot-700">Loading…</p>}
-        {!loading && months.length === 0 && (
-          <p className="text-depot-700">No logs yet. Create your first one.</p>
-        )}
+      {!loading && months.length === 0 && (
+        <p className="text-muted">No logs yet. Tap “New log” to create your first one.</p>
+      )}
 
-        <div className="space-y-3">
-          {months.map((m) => {
-            const label = new Date(`${m.key}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-            const allDone = m.completed === m.total;
-            return (
-              <Link
-                key={m.key}
-                href={`/dashboard/${m.key}`}
-                className="bg-white rounded-xl p-4 shadow-sm border border-depot-700/10 flex items-center justify-between hover:border-route/40 hover:shadow-md transition"
-              >
-                <div>
-                  <p className="font-display font-semibold text-depot-900">{label}</p>
-                  <p className="text-xs text-depot-700/60 mt-0.5">{m.total} dispatch log{m.total === 1 ? '' : 's'}</p>
-                </div>
-                <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${allDone ? 'bg-bonus-light text-bonus' : 'bg-depot-100 text-depot-700/70'}`}>
-                  {allDone ? 'Completed' : `${m.completed}/${m.total} completed`}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </main>
-    </div>
+      <div className="space-y-3 md:space-y-4">
+        {months.map((m) => {
+          const label = new Date(`${m.key}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+          const allDone = m.completed === m.total;
+          return (
+            <Link
+              key={m.key}
+              href={`/dashboard/${m.key}`}
+              className="bg-white rounded-2xl p-4 border border-line flex items-center gap-3 min-h-[60px] hover:border-pine/40 transition"
+            >
+              <div className="flex-1 min-w-0">
+                <p className="text-[17px] font-bold text-ink">{label}</p>
+                <p className="text-[13px] text-muted mt-0.5">{m.total} dispatch log{m.total === 1 ? '' : 's'}</p>
+              </div>
+              <Badge tone={allDone ? 'pine' : 'amber'}>{allDone ? 'Completed' : `${m.completed}/${m.total}`}</Badge>
+              <Chevron className="w-4 h-4 text-muted" />
+            </Link>
+          );
+        })}
+      </div>
+    </Shell>
   );
 }

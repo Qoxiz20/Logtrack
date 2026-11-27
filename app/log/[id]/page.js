@@ -2,15 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
 import { ERROR_TYPES, DEPARTMENTS, computeRewardEarned } from '@/lib/reward';
-import NavDrawer from '@/components/NavDrawer';
+import Shell from '@/components/Shell';
+import { Icon } from '@/components/Icons';
+import { useToast } from '@/components/Toast';
+import { friendly } from '@/lib/errors';
+import { Button, ConfirmDialog, Highlight, SkeletonList } from '@/components/ui';
 import { isAdminUser, hasPower } from '@/lib/access';
 import CrewSelect from '@/components/CrewSelect';
 
 export default function LogDetailPage() {
   const router = useRouter();
+  const toast = useToast();
+  const [dialog, setDialog] = useState(null); // 'reopen' | 'delete' | null
   const { id } = useParams();
   const [log, setLog] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -121,7 +126,7 @@ export default function LogDetailPage() {
       return;
     }
     const { error } = await supabase.from('dispatch_logs').update(headerForm).eq('id', id);
-    if (error) { setHeaderError('Couldn’t save: ' + error.message); return; }
+    if (error) { setHeaderError(friendly('Couldn’t save: ' + error.message)); return; }
     setEditingHeader(false);
     load();
   }
@@ -134,11 +139,11 @@ export default function LogDetailPage() {
   // someone with the "reopen/delete" power (admin always has it) can do it.
   async function reopenLog() {
     if (!canFix) return;
-    if (!confirm('Reopen this log for editing? It will go back to "In Progress" until everything is done again.')) return;
     setReopening(true);
     const { error } = await supabase.rpc('wheels_reopen_log', { log_id: id });
     setReopening(false);
-    if (error) { alert(error.message); return; }
+    setDialog(null);
+    if (error) { toast.error(error); return; }
     load();
   }
 
@@ -150,7 +155,7 @@ export default function LogDetailPage() {
     setMarkingComplete(true);
     const { error } = await supabase.from('dispatch_logs').update({ completed: true }).eq('id', id);
     setMarkingComplete(false);
-    if (error) { alert(error.message); return; }
+    if (error) { toast.error(error); return; }
     load();
   }
 
@@ -217,7 +222,7 @@ export default function LogDetailPage() {
   // Needs the "confirm cash/cheque collected" power — checked inside the database (migration 14).
   async function toggleCollected(itemId, current) {
     const { error } = await supabase.rpc('wheels_set_collected', { item_id: itemId, val: !current });
-    if (error) alert(error.message);
+    if (error) toast.error(error);
     load();
   }
 
@@ -253,26 +258,24 @@ export default function LogDetailPage() {
   }
 
   async function deleteLog() {
-    if (!confirm(`Delete this dispatch log for ${log.driver_name}? This cannot be undone.`)) return;
     setDeleting(true);
     const { error } = await supabase.rpc('wheels_delete_log', { log_id: id }); // checks the power in the database
     if (error) {
-      alert('Could not delete: ' + error.message);
+      toast.error(error);
       setDeleting(false);
+      setDialog(null);
     } else {
       router.push('/dashboard');
     }
   }
 
-  if (loading) return <div className="min-h-screen bg-paper flex items-center justify-center text-depot-700">Loading…</div>;
+  if (loading) return <Shell title="Dispatch log" back="/dashboard" backLabel="Logs"><SkeletonList rows={4} /></Shell>;
   if (loadError) return (
-    <div className="min-h-screen bg-paper flex flex-col items-center justify-center text-center px-6 gap-2">
-      <p className="text-flag font-medium">Could not load this log.</p>
-      <p className="text-depot-700/70 text-sm max-w-md">{loadError}</p>
-      <Link href="/dashboard" className="text-route text-sm mt-2">← Back to Dashboard</Link>
-    </div>
+    <Shell title="Dispatch log" back="/dashboard" backLabel="Logs">
+      <Highlight tone="rose">Could not load this log. {friendly(loadError)}</Highlight>
+    </Shell>
   );
-  if (!log) return <div className="min-h-screen bg-paper flex items-center justify-center text-depot-700">Log not found.</div>;
+  if (!log) return <Shell title="Dispatch log" back="/dashboard" backLabel="Logs"><p className="text-muted">Log not found.</p></Shell>;
 
   const locked = log.completed;
 
@@ -287,58 +290,48 @@ export default function LogDetailPage() {
   const outstandingCount = undoneMissions + unreturnedToDelivery + uncollectedMoney + unresolvedErrors + unresolvedUndelivered;
 
   return (
-    <div className="min-h-screen bg-paper pb-16">
-      <header className="bg-depot-900 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <NavDrawer />
-          <h1 className="font-display text-xl text-paper font-bold">Dispatch Log</h1>
-        </div>
-        <Link href="/dashboard" className="text-depot-100/70 text-sm hover:text-paper">← Back to Dashboard</Link>
-      </header>
-
-      <main className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-
+    <Shell title="Dispatch log" back="/dashboard" backLabel="Logs">
         {/* HEADER — Amendment 2: date is now the biggest element */}
-        <section className="bg-white rounded-xl p-5 shadow-sm border border-depot-700/10">
+        <section className="bg-navy text-white rounded-2xl p-4">
           <div className="flex items-start justify-between">
             <div>
-              <p className="font-display text-2xl font-bold text-depot-900 leading-tight">
+              <p className="text-2xl font-bold text-white leading-tight">
                 {new Date(log.log_date).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}
               </p>
-              <p className="text-sm text-depot-700/70 mt-0.5">{log.driver_name}</p>
+              <p className="text-sm text-white/70 mt-0.5">{log.driver_name}</p>
               {(log.foreman_1 || log.foreman_2) && (
-                <p className="text-xs text-depot-700/60 mt-1">Foreman: {[log.foreman_1, log.foreman_2].filter(Boolean).join(' · ')}</p>
+                <p className="text-xs text-white/70 mt-1">Foreman: {[log.foreman_1, log.foreman_2].filter(Boolean).join(' · ')}</p>
               )}
-              {log.loader_name && <p className="text-xs text-depot-700/60 mt-0.5">Loader: {log.loader_name}</p>}
-              {log.plate_number && <p className="text-xs text-depot-700/60 mt-0.5">Plate: {log.plate_number}</p>}
+              {log.loader_name && <p className="text-xs text-white/70 mt-0.5">Loader: {log.loader_name}</p>}
+              {log.plate_number && <p className="text-xs text-white/70 mt-0.5">Plate: {log.plate_number}</p>}
             </div>
             <div className="flex flex-col items-end gap-1.5">
-              {log.reward_earned && <span className="bg-bonus-light text-bonus text-xs font-semibold px-2.5 py-1 rounded-full">RM50 Bonus</span>}
-              <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${locked ? 'bg-bonus-light text-bonus' : 'bg-depot-100 text-depot-700/70'}`}>
+              {log.reward_earned && <span className="bg-pine-soft text-pine-dark text-xs font-semibold px-3 py-1 rounded-full">RM50 Bonus</span>}
+              <span className={`text-xs font-semibold px-3 py-1 rounded-full ${locked ? 'bg-pine-soft text-pine-dark' : 'bg-amber-soft text-amber-ink'}`}>
                 {locked ? 'COMPLETE' : 'In Progress'}
               </span>
             </div>
           </div>
-          <p className="text-sm text-depot-700 mt-3">Total Amount: <strong>RM {Number(log.header_amount).toLocaleString()}</strong></p>
+          <p className="text-sm text-white mt-3">Total Amount: <strong>RM {Number(log.header_amount).toLocaleString()}</strong></p>
 
           {/* Amendment 1: header edit, only while not completed */}
           {!locked && !editingHeader && (
-            <button onClick={startEditHeader} className="mt-3 text-route border border-route/30 hover:bg-route-light text-sm font-medium px-3 py-1.5 rounded-lg">
+            <button onClick={startEditHeader} className="mt-3 bg-white text-ink text-sm font-semibold px-4 min-h-[44px] rounded-xl">
               Edit driver / foreman / loader / plate / date
             </button>
           )}
           {!locked && editingHeader && headerForm && (
-            <div className="mt-4 pt-4 border-t border-depot-700/10 grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="mt-4 pt-4 border-t border-white/20 text-ink grid grid-cols-1 sm:grid-cols-3 gap-2">
               <CrewSelect slot="driver" value={headerForm.driver_name} onChange={(v) => setHeaderForm({ ...headerForm, driver_name: v })} people={allPeople} rules={crewRules} taken={[headerForm.foreman_1, headerForm.foreman_2, headerForm.loader_name]} placeholder="Select driver" />
               <CrewSelect slot="foreman" value={headerForm.foreman_1} onChange={(v) => setHeaderForm({ ...headerForm, foreman_1: v })} people={allPeople} rules={crewRules} taken={[headerForm.driver_name, headerForm.foreman_2, headerForm.loader_name]} placeholder="Select foreman 1" />
               <CrewSelect slot="foreman" value={headerForm.foreman_2} onChange={(v) => setHeaderForm({ ...headerForm, foreman_2: v })} people={allPeople} rules={crewRules} taken={[headerForm.driver_name, headerForm.foreman_1, headerForm.loader_name]} placeholder="Select foreman 2" />
               <CrewSelect slot="loader" value={headerForm.loader_name} onChange={(v) => setHeaderForm({ ...headerForm, loader_name: v })} people={allPeople} rules={crewRules} taken={[headerForm.driver_name, headerForm.foreman_1, headerForm.foreman_2]} placeholder="No loader" />
               <input value={headerForm.plate_number} onChange={(e) => setHeaderForm({ ...headerForm, plate_number: e.target.value })} className="input" placeholder="Plate number" />
               <input type="date" value={headerForm.log_date} onChange={(e) => setHeaderForm({ ...headerForm, log_date: e.target.value })} className="input" />
-              {headerError && <p className="sm:col-span-3 text-flag text-sm">{headerError}</p>}
+              {headerError && <div className="sm:col-span-3"><Highlight tone="rose">{headerError}</Highlight></div>}
               <div className="sm:col-span-3 flex gap-2 mt-1">
-                <button onClick={saveHeader} className="bg-route text-white text-sm font-medium px-4 py-2 rounded-lg">Save Changes</button>
-                <button onClick={() => setEditingHeader(false)} className="text-depot-700/60 text-sm px-3 py-2">Cancel</button>
+                <Button onClick={saveHeader}>Save changes</Button>
+                <Button variant="secondary" onClick={() => setEditingHeader(false)}>Cancel</Button>
               </div>
             </div>
           )}
@@ -348,17 +341,17 @@ export default function LogDetailPage() {
         <DetailSection title="To Delivery — mark arrived back">
           {log.to_delivery_items.length === 0 && <Empty />}
           {log.to_delivery_items.map((item) => (
-            <label key={item.id} className="flex items-center justify-between py-1.5 border-b border-depot-700/5 last:border-0 cursor-pointer">
-              <span className="flex items-center gap-2 text-sm">
+            <label key={item.id} className="flex items-center justify-between gap-3 min-h-[44px] border-b border-line last:border-0 cursor-pointer">
+              <span className="flex items-center gap-3 text-sm min-w-0">
                 <input type="checkbox" checked={item.returned} disabled={locked} onChange={() => toggleReturned(item.id, item.returned)} />
-                <span className={item.returned ? 'text-depot-700/50' : ''}>{item.invoice_number} — {item.customer}</span>
+                <span className={`truncate ${item.returned ? 'text-muted' : ''}`}>{item.invoice_number} — {item.customer}</span>
               </span>
-              <span className="font-medium text-sm">RM {Number(item.amount).toLocaleString()}</span>
+              <span className="font-semibold text-sm whitespace-nowrap">RM {Number(item.amount).toLocaleString()}</span>
             </label>
           ))}
           {!locked && (
             <>
-              <p className="text-xs text-depot-700/60 mt-4 mb-2">Add another DO:</p>
+              <p className="text-xs text-muted mt-4 mb-2">Add another DO:</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <InvoiceInput value={newToDelivery.invoice} onChange={(v) => setNewToDelivery({ ...newToDelivery, invoice: v })} />
                 <input value={newToDelivery.customer} onChange={(e) => setNewToDelivery({ ...newToDelivery, customer: e.target.value })}
@@ -366,7 +359,7 @@ export default function LogDetailPage() {
                 <input type="number" step="0.01" value={newToDelivery.amount} onChange={(e) => setNewToDelivery({ ...newToDelivery, amount: e.target.value })}
                   className="input" placeholder="Amount (RM)" />
               </div>
-              <button onClick={addToDelivery} className="mt-2 text-route border border-route/30 hover:bg-route-light text-sm font-medium px-3 py-1.5 rounded-lg">
+              <button onClick={addToDelivery} className="mt-2 text-pine border border-pine/40 hover:bg-pine-soft text-sm font-semibold px-4 min-h-[44px] rounded-xl">
                 + Add DO
               </button>
             </>
@@ -375,19 +368,19 @@ export default function LogDetailPage() {
 
         {/* Amendment: Undelivered DO — DOs assigned to this driver that never got attempted */}
         <DetailSection title="Undelivered DO">
-          <p className="text-xs text-depot-700/60 mb-3">
+          <p className="text-xs text-muted mb-3">
             DOs assigned to this driver that never even got delivered. Can only be resolved by
             re-delivering it as an "Unresolved DO" on a new tracker's To Delivery section.
           </p>
           {log.undelivered_items.length === 0 && <Empty />}
           {log.undelivered_items.map((item) => (
-            <div key={item.id} className="flex items-center justify-between py-1.5 border-b border-depot-700/5 last:border-0">
+            <div key={item.id} className="flex items-center justify-between py-1.5 border-b border-line last:border-0">
               <div className="text-sm">
-                <p className="font-medium text-depot-900">{item.invoice_number} — {item.customer}</p>
-                <p className="text-xs text-depot-700/60">RM {Number(item.amount).toLocaleString()}</p>
+                <p className="font-medium text-ink">{item.invoice_number} — {item.customer}</p>
+                <p className="text-xs text-muted">RM {Number(item.amount).toLocaleString()}</p>
               </div>
-              <span className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ml-2 ${
-                item.resolved ? 'bg-bonus-light text-bonus' : 'bg-flag-light text-flag'
+              <span className={`text-xs font-semibold px-3 py-1 rounded-full shrink-0 ml-2 ${
+                item.resolved ? 'bg-pine-soft text-pine-dark' : 'bg-amber-soft text-amber-ink'
               }`}>
                 {item.resolved ? 'Resolved' : (item.invoice_number === 'DO-0' ? 'Not tracked' : 'Pending')}
               </span>
@@ -395,7 +388,7 @@ export default function LogDetailPage() {
           ))}
           {!locked && (
             <>
-              <p className="text-xs text-depot-700/60 mt-4 mb-2">Add an undelivered DO:</p>
+              <p className="text-xs text-muted mt-4 mb-2">Add an undelivered DO:</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <InvoiceInput value={newUndelivered.invoice} onChange={(v) => setNewUndelivered({ ...newUndelivered, invoice: v })} />
                 <input value={newUndelivered.customer} onChange={(e) => setNewUndelivered({ ...newUndelivered, customer: e.target.value })}
@@ -403,7 +396,7 @@ export default function LogDetailPage() {
                 <input type="number" step="0.01" value={newUndelivered.amount} onChange={(e) => setNewUndelivered({ ...newUndelivered, amount: e.target.value })}
                   className="input" placeholder="Amount (RM)" />
               </div>
-              <button onClick={addUndelivered} className="mt-2 text-flag border border-flag/30 hover:bg-flag-light text-sm font-medium px-3 py-1.5 rounded-lg">
+              <button onClick={addUndelivered} className="mt-2 text-amber-ink border border-amber/40 hover:bg-amber-soft text-sm font-semibold px-4 min-h-[44px] rounded-xl">
                 + Add Undelivered DO
               </button>
             </>
@@ -414,16 +407,16 @@ export default function LogDetailPage() {
         <DetailSection title="Mission">
           {log.mission_items.length === 0 && <Empty />}
           {log.mission_items.map((item) => (
-            <label key={item.id} className="flex items-center gap-2 text-sm py-1.5 border-b border-depot-700/5 last:border-0 cursor-pointer">
+            <label key={item.id} className="flex items-center gap-3 text-sm min-h-[48px] border-b border-line last:border-0 cursor-pointer">
               <input type="checkbox" checked={item.done} disabled={locked} onChange={() => toggleMissionDone(item.id, item.done)} />
-              <span className={item.done ? 'line-through text-depot-700/50' : ''}>{item.task}</span>
+              <span className={item.done ? 'line-through text-muted' : ''}>{item.task}</span>
             </label>
           ))}
           {!locked && (
             <div className="flex gap-2 mt-3">
               <input value={newMissionTask} onChange={(e) => setNewMissionTask(e.target.value)}
                 className="input flex-1" placeholder="Add a mission item" />
-              <button onClick={addMission} className="bg-route text-white text-sm font-medium px-3 rounded-lg">Add</button>
+              <Button onClick={addMission} className="!min-h-[44px]">Add</Button>
             </div>
           )}
         </DetailSection>
@@ -432,34 +425,34 @@ export default function LogDetailPage() {
         <DetailSection title="From Delivery">
           {log.from_delivery_items.length === 0 && <Empty />}
           {log.from_delivery_items.map((item) => (
-            <div key={item.id} className="py-2 border-b border-depot-700/5 last:border-0">
+            <div key={item.id} className="py-2 border-b border-line last:border-0">
               {item.type === 'cash' || item.type === 'cheque' ? (
                 <div className="flex items-center justify-between">
                   <div className="text-sm">
-                    <p className="font-medium text-depot-900">
+                    <p className="font-medium text-ink">
                       {item.type === 'cash' ? 'Cash' : 'Cheque'} {item.cash_amount} — {item.customer}
                     </p>
-                    <p className="text-xs text-depot-700/60">
+                    <p className="text-xs text-muted">
                       {item.type === 'cash' ? (item.do_number || 'No DO (previous day)') : `Cheque No. ${item.cheque_number}`}
                     </p>
                   </div>
                   {canCash && !locked ? (
                     <button
                       onClick={() => toggleCollected(item.id, item.collected)}
-                      className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ml-2 ${item.collected ? 'bg-bonus-light text-bonus' : 'bg-flag-light text-flag'}`}
+                      className={`text-xs font-semibold px-3 min-h-[44px] rounded-full shrink-0 ml-2 ${item.collected ? 'bg-pine-soft text-pine-dark' : 'bg-amber-soft text-amber-ink'}`}
                     >
                       {item.collected ? 'Collected' : 'Pending — mark collected'}
                     </button>
                   ) : (
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ml-2 ${item.collected ? 'bg-bonus-light text-bonus' : 'bg-flag-light text-flag'}`}>
+                    <span className={`text-xs font-semibold px-3 min-h-[44px] rounded-full shrink-0 ml-2 ${item.collected ? 'bg-pine-soft text-pine-dark' : 'bg-amber-soft text-amber-ink'}`}>
                       {item.collected ? 'Collected' : 'Pending'}
                     </span>
                   )}
                 </div>
               ) : (
                 <div className="text-sm">
-                  <p className="font-medium text-depot-900">{item.customer} — {item.do_number}</p>
-                  <p className="text-xs text-depot-700/60">{item.description}</p>
+                  <p className="font-medium text-ink">{item.customer} — {item.do_number}</p>
+                  <p className="text-xs text-muted">{item.description}</p>
                 </div>
               )}
             </div>
@@ -471,11 +464,11 @@ export default function LogDetailPage() {
               <div className="grid grid-cols-2 gap-2 mb-2">
                 <button type="button"
                   onClick={() => setNewFromDelivery({ ...newFromDelivery, type: newFromDelivery.type === 'stock' ? 'cash' : newFromDelivery.type })}
-                  className={`text-sm font-medium py-2 rounded-lg border ${newFromDelivery.type !== 'stock' ? 'bg-bonus text-white border-bonus' : 'text-depot-700 border-depot-700/15'}`}>
+                  className={`text-sm font-semibold min-h-[44px] rounded-xl border ${newFromDelivery.type !== 'stock' ? 'bg-pine text-white border-pine' : 'bg-white text-ink border-line'}`}>
                   Money
                 </button>
                 <button type="button" onClick={() => setNewFromDelivery({ ...newFromDelivery, type: 'stock' })}
-                  className={`text-sm font-medium py-2 rounded-lg border ${newFromDelivery.type === 'stock' ? 'bg-route text-white border-route' : 'text-depot-700 border-depot-700/15'}`}>
+                  className={`text-sm font-semibold min-h-[44px] rounded-xl border ${newFromDelivery.type === 'stock' ? 'bg-pine text-white border-pine' : 'bg-white text-ink border-line'}`}>
                   Stocks
                 </button>
               </div>
@@ -484,11 +477,11 @@ export default function LogDetailPage() {
               {newFromDelivery.type !== 'stock' && (
                 <div className="grid grid-cols-2 gap-2 mb-2">
                   <button type="button" onClick={() => setNewFromDelivery({ ...newFromDelivery, type: 'cash' })}
-                    className={`text-xs font-medium py-1.5 rounded-lg border ${newFromDelivery.type === 'cash' ? 'bg-bonus text-white border-bonus' : 'text-depot-700 border-depot-700/15'}`}>
+                    className={`text-sm font-semibold min-h-[44px] rounded-xl border ${newFromDelivery.type === 'cash' ? 'bg-pine text-white border-pine' : 'bg-white text-ink border-line'}`}>
                     Cash
                   </button>
                   <button type="button" onClick={() => setNewFromDelivery({ ...newFromDelivery, type: 'cheque' })}
-                    className={`text-xs font-medium py-1.5 rounded-lg border ${newFromDelivery.type === 'cheque' ? 'bg-bonus text-white border-bonus' : 'text-depot-700 border-depot-700/15'}`}>
+                    className={`text-sm font-semibold min-h-[44px] rounded-xl border ${newFromDelivery.type === 'cheque' ? 'bg-pine text-white border-pine' : 'bg-white text-ink border-line'}`}>
                     Cheque
                   </button>
                 </div>
@@ -530,9 +523,9 @@ export default function LogDetailPage() {
                 )}
               </div>
               {newFromDelivery.type === 'cash' && (
-                <p className="text-xs text-depot-700/50 mt-1">Leave blank if no DO — e.g. customer is paying cash for a previous day's DO.</p>
+                <p className="text-xs text-muted mt-1">Leave blank if no DO — e.g. customer is paying cash for a previous day's DO.</p>
               )}
-              <button onClick={addFromDelivery} className="mt-2 text-route border border-route/30 hover:bg-route-light text-sm font-medium px-3 py-1.5 rounded-lg">
+              <button onClick={addFromDelivery} className="mt-2 text-pine border border-pine/40 hover:bg-pine-soft text-sm font-semibold px-4 min-h-[44px] rounded-xl">
                 + Add
               </button>
             </div>
@@ -541,19 +534,19 @@ export default function LogDetailPage() {
 
         {/* Status */}
         <DetailSection title="Status">
-          {log.status_errors.length === 0 && <p className="text-sm text-bonus mb-3">No errors flagged.</p>}
+          {log.status_errors.length === 0 && <p className="text-sm text-pine mb-3">No errors flagged.</p>}
           {log.status_errors.map((err) => (
-            <div key={err.id} className="flex items-center justify-between py-2 border-b border-depot-700/5 last:border-0">
+            <div key={err.id} className="flex items-center justify-between py-2 border-b border-line last:border-0">
               <div className="text-sm">
-                <p className="font-medium text-depot-900">{err.invoice_number} — {err.error_type}</p>
-                <p className="text-depot-700/60 text-xs">Department: {err.department}</p>
-                {err.description && <p className="text-depot-700/50 text-xs mt-0.5 italic">{err.description}</p>}
+                <p className="font-medium text-ink">{err.invoice_number} — {err.error_type}</p>
+                <p className="text-muted text-xs">Department: {err.department}</p>
+                {err.description && <p className="text-muted text-xs mt-0.5 italic">{err.description}</p>}
               </div>
               <button
                 onClick={() => toggleResolved(err.id, err.resolved)}
                 disabled={locked}
-                className={`text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 ml-2 ${
-                  err.resolved ? 'bg-bonus-light text-bonus' : 'bg-flag-light text-flag'
+                className={`text-xs font-semibold px-3 min-h-[44px] rounded-full shrink-0 ml-2 ${
+                  err.resolved ? 'bg-pine-soft text-pine-dark' : 'bg-amber-soft text-amber-ink'
                 }`}
               >
                 {err.resolved ? 'Resolved' : 'Active — mark resolved'}
@@ -563,7 +556,7 @@ export default function LogDetailPage() {
 
           {!locked && (
             <>
-              <p className="text-xs text-depot-700/60 mt-4 mb-2">Flag a new error (e.g. found when driver returned):</p>
+              <p className="text-xs text-muted mt-4 mb-2">Flag a new error (e.g. found when driver returned):</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <select value={newError.errorType} onChange={(e) => setNewError({ ...newError, errorType: e.target.value })} className="input">
                   <option value="">What error?</option>
@@ -587,10 +580,10 @@ export default function LogDetailPage() {
                 rows={2}
                 placeholder="Describe the special case (optional)"
               />
-              <button onClick={addError} className="mt-2 text-flag border border-flag/30 hover:bg-flag-light text-sm font-medium px-3 py-1.5 rounded-lg">
+              <button onClick={addError} className="mt-2 text-amber-ink border border-amber/40 hover:bg-amber-soft text-sm font-semibold px-4 min-h-[44px] rounded-xl">
                 + Flag this error
               </button>
-              <p className="text-xs text-depot-700/50 mt-3">
+              <p className="text-xs text-muted mt-3">
                 Sales/Customer errors still allow the RM50 bonus once resolved. Operation/Logistics errors permanently remove the bonus for this log.
               </p>
             </>
@@ -598,16 +591,16 @@ export default function LogDetailPage() {
         </DetailSection>
 
         {/* Manual completion only — button unlocks when everything above is cleared. */}
-        <section className={`rounded-xl p-4 border ${locked ? 'bg-bonus-light border-bonus/30' : 'bg-depot-100 border-depot-700/10'}`}>
+        <section className={`rounded-2xl p-4 border border-line ${locked ? 'bg-pine-soft' : 'bg-white'}`}>
           {!locked ? (
             <div>
-              <p className="text-sm font-medium text-depot-700">
+              <p className="text-sm font-semibold text-ink">
                 {outstandingCount === 0
                   ? 'Everything is cleared — you can mark this log as complete.'
                   : 'Mark As Complete unlocks once everything below is cleared:'}
               </p>
               {outstandingCount > 0 && (
-                <ul className="text-sm text-depot-700/70 mt-1.5 list-disc list-inside">
+                <ul className="text-sm text-muted mt-1.5 list-disc list-inside">
                   {unreturnedToDelivery > 0 && <li>{unreturnedToDelivery} To Delivery item(s) not yet ticked back</li>}
                   {undoneMissions > 0 && <li>{undoneMissions} Mission item(s) not yet ticked done</li>}
                   {uncollectedMoney > 0 && <li>{uncollectedMoney} Cash/Cheque entry(ies) not yet marked Collected</li>}
@@ -615,24 +608,18 @@ export default function LogDetailPage() {
                   {unresolvedUndelivered > 0 && <li>{unresolvedUndelivered} undelivered DO(s) still pending</li>}
                 </ul>
               )}
-              <button
-                onClick={markComplete}
-                disabled={markingComplete || outstandingCount > 0}
-                className="mt-3 bg-bonus text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {markingComplete ? 'Marking Complete…' : 'Mark As Complete'}
-              </button>
+              <Button onClick={markComplete} disabled={outstandingCount > 0} busy={markingComplete} busyLabel="Marking complete…" className="mt-3">Mark as complete</Button>
             </div>
           ) : (
             <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-medium text-bonus">
+              <p className="text-sm font-semibold text-pine-dark">
                 Marked COMPLETE — no further changes allowed.
               </p>
               {canFix && (
                 <button
-                  onClick={reopenLog}
+                  onClick={() => setDialog('reopen')}
                   disabled={reopening}
-                  className="text-xs font-semibold border border-bonus/40 text-bonus hover:bg-bonus/10 px-3 py-1.5 rounded-full shrink-0 disabled:opacity-50"
+                  className="text-xs font-semibold border border-pine/40 text-pine-dark hover:bg-pine/10 px-4 min-h-[44px] rounded-full shrink-0 disabled:opacity-50"
                 >
                   {reopening ? 'Reopening…' : 'Reopen for editing'}
                 </button>
@@ -643,41 +630,45 @@ export default function LogDetailPage() {
 
         {canFix && (
           <button
-            onClick={deleteLog}
+            onClick={() => setDialog('delete')}
             disabled={deleting}
-            className="w-full text-flag border border-flag/30 hover:bg-flag-light font-medium py-2.5 rounded-lg disabled:opacity-50"
+            className="w-full text-rose bg-white border border-line hover:bg-rose-soft font-semibold min-h-[48px] rounded-xl disabled:opacity-50"
           >
             {deleting ? 'Deleting…' : 'Delete this dispatch log'}
           </button>
         )}
 
-      </main>
-
-      <style jsx global>{`
-        .input {
-          padding: 0.55rem 0.75rem;
-          border-radius: 0.5rem;
-          border: 1px solid rgba(43, 58, 74, 0.15);
-          font-size: 0.9rem;
-          width: 100%;
-        }
-        .input:focus {
-          outline: none;
-          box-shadow: 0 0 0 2px #3E7CB1;
-        }
-      `}</style>
-    </div>
+      <ConfirmDialog
+        open={dialog === 'reopen'}
+        title="Reopen this log?"
+        message="It will go back to “In progress” until everything is done again."
+        confirmLabel="Reopen"
+        busy={reopening}
+        onConfirm={reopenLog}
+        onCancel={() => setDialog(null)}
+      />
+      <ConfirmDialog
+        open={dialog === 'delete'}
+        title="Delete this log?"
+        message={`Delete this dispatch log for ${log.driver_name}? This cannot be undone.`}
+        confirmLabel="Delete"
+        danger
+        busy={deleting}
+        onConfirm={deleteLog}
+        onCancel={() => setDialog(null)}
+      />
+    </Shell>
   );
 }
 
 function InvoiceInput({ value, onChange }) {
   return (
-    <div className="flex items-center border border-depot-700/15 rounded-lg overflow-hidden bg-white">
-      <span className="bg-depot-100 px-2.5 py-2 text-sm text-depot-700/70 font-semibold">DO-</span>
+    <div className="flex items-center min-h-[44px] border border-line rounded-md overflow-hidden bg-white focus-within:border-pine">
+      <span className="bg-canvas self-stretch flex items-center px-3 text-sm text-muted font-semibold">DO-</span>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, ''))}
-        className="flex-1 px-2 py-2 text-sm focus:outline-none min-w-0"
+        className="flex-1 px-3 min-h-[44px] focus:outline-none min-w-0 bg-transparent"
         placeholder="06244"
         inputMode="numeric"
       />
@@ -687,13 +678,13 @@ function InvoiceInput({ value, onChange }) {
 
 function DetailSection({ title, children }) {
   return (
-    <section className="bg-white rounded-xl p-5 shadow-sm border border-depot-700/10">
-      <h3 className="font-display font-semibold text-depot-900 mb-3">{title}</h3>
+    <section className="bg-white rounded-2xl p-4 border border-line">
+      <h3 className="font-bold text-ink mb-3">{title}</h3>
       {children}
     </section>
   );
 }
 
 function Empty() {
-  return <p className="text-sm text-depot-700/40">Nothing recorded.</p>;
+  return <p className="text-sm text-muted">Nothing recorded.</p>;
 }

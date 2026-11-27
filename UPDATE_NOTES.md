@@ -1,3 +1,15 @@
+# Update — LHG design (look only) — 27 Nov
+
+Wheels now looks like LHG Journey. Nothing about how it works was changed (completion, rewards, rules, database are all the same).
+
+**New files:** tailwind-colors.js · components/Toast.js · components/Providers.js · components/ui.js · components/Shell.js · lib/errors.js
+**Replaced files:** tailwind.config.js · app/globals.css · app/layout.js · public/manifest.json · components/Icons.js · components/AuthGate.js · app/page.js · app/login/page.js · app/dashboard/page.js · app/dashboard/[month]/page.js · app/rewards/page.js (+ the 3 report pages) · app/people/page.js · app/new-log/page.js · app/log/[id]/page.js
+**DELETE this file:** components/NavDrawer.js (replaced by the left tabs / bottom bar in Shell.js)
+
+What you will see: left tabs on tablet/computer (New log is now a tab), bottom bar on phone with a raised New log button, ALL CAPS kept, hand-drawn icons, pop-up messages instead of browser alerts, "Are you sure?" pop-ups for Reopen and Delete, Reports show "N of M logs completed" (no bonus wording), To Delivery rows are tighter.
+
+---
+
 # LHG Wheels — update: follows the LHG structure (users by tick, names by rule)
 
 Install this as Part D of `GO_LIVE.md` in the LHG Journey package (run migration 13 first).

@@ -4,8 +4,11 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import { REWARD_THRESHOLD, REWARD_AMOUNT, computeRewardEarned } from '@/lib/reward';
-import NavDrawer from '@/components/NavDrawer';
+import Shell from '@/components/Shell';
 import CrewSelect from '@/components/CrewSelect';
+import { Icon } from '@/components/Icons';
+import { Button, Field, Highlight } from '@/components/ui';
+import { friendly } from '@/lib/errors';
 
 export default function NewLogPage() {
   const router = useRouter();
@@ -247,7 +250,7 @@ export default function NewLogPage() {
 
       router.push('/dashboard');
     } catch (err) {
-      setSubmitError(err.message);
+      setSubmitError(friendly(err.message));
     } finally {
       setSaving(false);
     }
@@ -289,65 +292,65 @@ export default function NewLogPage() {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-paper pb-24">
-      <header className="bg-depot-900 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <NavDrawer />
-          <h1 className="font-display text-xl text-paper font-bold">New Dispatch Log</h1>
-        </div>
-        {!outstandingLoading && (outstandingErrors.length + outstandingUndelivered.length > 0) && (
-          <button
-            onClick={() => setOutstandingOpen(true)}
-            className="bg-flag text-white text-xs font-semibold px-3 py-1.5 rounded-full whitespace-nowrap"
-          >
-            ⚠ Outstanding ({outstandingErrors.length + outstandingUndelivered.length})
-          </button>
-        )}
-      </header>
+  const outstandingCount = outstandingErrors.length + outstandingUndelivered.length;
 
-      {/* Amendment: Outstanding from Previous Days — now a view-only slide-in panel from the side.
-          No resolve buttons here anymore; an Undelivered DO can only be resolved by actually
-          re-delivering it (see the "Unresolved DO" option in the To Delivery section below). */}
+  return (
+    <Shell title="New dispatch log" subtitle="Fill in the morning part now — the rest is filled in when the driver is back">
+      {!outstandingLoading && outstandingCount > 0 && (
+        <button type="button" onClick={() => setOutstandingOpen(true)} className="w-full text-left">
+          <Highlight tone="amber">
+            <span className="flex items-center justify-between gap-2">
+              <span>{outstandingCount} outstanding from previous days</span>
+              <span className="text-xs font-semibold underline">View</span>
+            </span>
+          </Highlight>
+        </button>
+      )}
+
+      {/* Outstanding from Previous Days — view-only slide-in panel from the side.
+          An Undelivered DO can only be resolved by actually re-delivering it
+          (see the "Unresolved DO" option in the To Delivery section below). */}
       {outstandingOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
-          <div className="flex-1 bg-black/40" onClick={() => setOutstandingOpen(false)} />
-          <div className="w-80 max-w-[85%] bg-white h-full p-5 overflow-y-auto shadow-xl">
+          <div className="flex-1 bg-ink/40" onClick={() => setOutstandingOpen(false)} />
+          <div className="w-80 max-w-[85%] bg-white h-full p-5 overflow-y-auto" style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}>
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display font-semibold text-depot-900">Outstanding from Previous Days</h2>
-              <button onClick={() => setOutstandingOpen(false)} className="text-depot-700/50 text-2xl leading-none">×</button>
+              <h2 className="font-bold text-ink">Outstanding from previous days</h2>
+              <button type="button" onClick={() => setOutstandingOpen(false)} aria-label="Close" className="w-11 h-11 -mr-2 flex items-center justify-center">
+                <Icon name="cross" className="w-6 h-6" />
+              </button>
             </div>
             {outstandingErrors.length === 0 && outstandingUndelivered.length === 0 && (
-              <p className="text-sm text-depot-700/40">Nothing outstanding.</p>
+              <p className="text-sm text-muted">Nothing outstanding.</p>
             )}
             {outstandingErrors.map((err) => (
-              <div key={err.id} className="py-2 border-b border-depot-700/10 last:border-0">
-                <p className="text-sm font-medium text-depot-900">
+              <div key={err.id} className="py-2 border-b border-line last:border-0">
+                <p className="text-sm font-semibold text-ink">
                   {err.dispatch_logs?.driver_name} — {formatDMY(err.dispatch_logs?.log_date)}
                 </p>
-                <p className="text-xs text-depot-700/70">{err.invoice_number} — {err.error_type} ({err.department})</p>
+                <p className="text-xs text-muted">{err.invoice_number} — {err.error_type} ({err.department})</p>
               </div>
             ))}
             {outstandingUndelivered.map((item) => (
-              <div key={item.id} className="py-2 border-b border-depot-700/10 last:border-0">
-                <p className="text-sm font-medium text-depot-900">
+              <div key={item.id} className="py-2 border-b border-line last:border-0">
+                <p className="text-sm font-semibold text-ink">
                   {item.dispatch_logs?.driver_name} — {formatDMY(item.dispatch_logs?.log_date)}
                 </p>
-                <p className="text-xs text-depot-700/70">Undelivered: {item.invoice_number} — {item.customer} — RM {Number(item.amount).toLocaleString()}</p>
+                <p className="text-xs text-muted">Undelivered: {item.invoice_number} — {item.customer} — RM {Number(item.amount).toLocaleString()}</p>
               </div>
             ))}
-            <p className="text-xs text-depot-700/40 mt-4">
-              To resolve an undelivered DO, re-deliver it below using "Unresolved DO" in To Delivery, then mark this new tracker COMPLETE.
+            <p className="text-xs text-muted mt-4 normal-case">
+              To resolve an undelivered DO, re-deliver it below using "Unresolved DO" in To Delivery, then mark this new log COMPLETE.
             </p>
           </div>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="max-w-2xl mx-auto px-4 py-6 space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-4">
 
         {/* PART 1: HEADER */}
-        <section className="bg-white rounded-xl p-5 shadow-sm border border-depot-700/10">
-          <h2 className="font-display font-semibold text-depot-900 mb-4">Dispatch Details</h2>
+        <section className="bg-white rounded-2xl p-4 border border-line">
+          <h2 className="font-bold text-ink mb-4">Dispatch Details</h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Driver">
               <CrewSelect slot="driver" value={driverName} onChange={setDriverName} people={allPeople} rules={crewRules} taken={[foreman1, foreman2, loaderName]} placeholder="Select driver" />
@@ -366,7 +369,7 @@ export default function NewLogPage() {
                 className="input" placeholder="e.g. ABC1234" />
             </Field>
             <Field label="Total Amount (RM) — auto">
-              <div className="input bg-depot-100 text-depot-700 font-semibold">
+              <div className="input bg-canvas text-ink font-semibold flex items-center">
                 {toDeliveryTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
               </div>
             </Field>
@@ -378,26 +381,26 @@ export default function NewLogPage() {
         </section>
 
         {/* PART 2: TO DELIVERY */}
-        <section className="bg-white rounded-xl p-5 shadow-sm border border-depot-700/10">
+        <section className="bg-white rounded-2xl p-4 border border-line">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display font-semibold text-depot-900">To Delivery</h2>
-            <span className="text-sm text-depot-700/70">Total: RM {toDeliveryTotal.toLocaleString()}</span>
+            <h2 className="font-bold text-ink">To Delivery</h2>
+            <span className="text-sm text-muted">Total: RM {toDeliveryTotal.toLocaleString()}</span>
           </div>
           {toDelivery.map((row, i) => (
-            <div key={i} className="mb-3 pb-3 border-b border-depot-700/5 last:border-0">
+            <div key={i} className="mb-3 pb-3 border-b border-line last:border-0">
               <div className="flex items-center gap-2 mb-2">
                 <div className="flex-1 grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => updateRow(setToDelivery)(i, 'mode', 'new')}
-                    className={`text-xs font-medium py-1.5 rounded-lg border ${row.mode === 'new' ? 'bg-route text-white border-route' : 'text-depot-700 border-depot-700/15'}`}>
+                    className={`text-sm font-semibold min-h-[44px] rounded-xl border ${row.mode === 'new' ? 'bg-pine text-white border-pine' : 'bg-white text-ink border-line'}`}>
                     New
                   </button>
                   <button type="button" onClick={() => updateRow(setToDelivery)(i, 'mode', 'unresolved')}
-                    className={`text-xs font-medium py-1.5 rounded-lg border ${row.mode === 'unresolved' ? 'bg-flag text-white border-flag' : 'text-depot-700 border-depot-700/15'}`}>
+                    className={`text-sm font-semibold min-h-[44px] rounded-xl border ${row.mode === 'unresolved' ? 'bg-amber text-white border-amber' : 'bg-white text-ink border-line'}`}>
                     Unresolved DO
                   </button>
                 </div>
                 {toDelivery.length > 1 && (
-                  <button type="button" onClick={() => removeRow(setToDelivery)(i)} className="text-depot-700/40 hover:text-flag text-lg px-1">×</button>
+                  <button type="button" onClick={() => removeRow(setToDelivery)(i)} aria-label="Remove row" className="w-11 h-11 flex items-center justify-center text-muted hover:text-rose"><Icon name="cross" className="w-5 h-5" /></button>
                 )}
               </div>
 
@@ -412,7 +415,7 @@ export default function NewLogPage() {
               ) : (
                 <div>
                   {(outstandingUndelivered.length + outstandingErrors.length) === 0 ? (
-                    <p className="text-xs text-depot-700/50 italic">
+                    <p className="text-xs text-muted">
                       Nothing outstanding to redeliver. If you expect one here, try refreshing the page.
                     </p>
                   ) : (
@@ -472,30 +475,30 @@ export default function NewLogPage() {
                         <input value={row.customer} onChange={(e) => updateRow(setToDelivery)(i, 'customer', e.target.value)}
                           className="input" placeholder="Customer" />
                         {row.resolvesErrorId ? (
-                          <div className="input bg-depot-100 text-depot-700/60 flex items-center">RM 0 (doesn't count toward bonus)</div>
+                          <div className="input bg-canvas text-muted flex items-center">RM 0 (already counted once)</div>
                         ) : (
                           <input type="number" step="0.01" value={row.amount} onChange={(e) => updateRow(setToDelivery)(i, 'amount', e.target.value)}
                             className="input" placeholder="Amount (RM)" />
                         )}
                       </div>
                       {!row.customer && (
-                        <p className="text-xs text-flag mt-1">
+                        <p className="text-xs text-rose mt-1">
                           Couldn't auto-fill Customer for this one — please type it in above.
                         </p>
                       )}
                       {row.resolvesUndeliveredId && !row.amount && (
-                        <p className="text-xs text-flag mt-1">
+                        <p className="text-xs text-rose mt-1">
                           Couldn't auto-fill Amount for this one — please type it in above.
                         </p>
                       )}
-                      <p className="text-xs text-depot-700/60 mt-1">
+                      <p className="text-xs text-muted mt-1">
                         Re-delivering: DO-{row.invoice}. Mark this tracker COMPLETE to resolve it.
-                        {row.resolvesErrorId && " This DO's amount already counted once on its original day, so it's set to RM0 here to prevent counting it twice toward the bonus."}
+                        {row.resolvesErrorId && " This DO's amount already counted once on its original day, so it's set to RM0 here to prevent counting it twice."}
                       </p>
                     </div>
                   )}
                   {!row.resolvesUndeliveredId && !row.resolvesErrorId && outstandingUndelivered.length + outstandingErrors.length > 0 && (
-                    <p className="text-xs text-flag mt-1.5">
+                    <p className="text-xs text-rose mt-1.5">
                       Nothing selected yet — this row won't be saved until you pick one above.
                     </p>
                   )}
@@ -507,9 +510,9 @@ export default function NewLogPage() {
         </section>
 
         {/* Amendment: UNDELIVERED DO */}
-        <section className="bg-white rounded-xl p-5 shadow-sm border border-depot-700/10">
-          <h2 className="font-display font-semibold text-depot-900 mb-1">Undelivered DO</h2>
-          <p className="text-xs text-depot-700/60 mb-3">DOs assigned to this driver that never even got delivered, if known now.</p>
+        <section className="bg-white rounded-2xl p-4 border border-line">
+          <h2 className="font-bold text-ink mb-1">Undelivered DO</h2>
+          <p className="text-xs text-muted mb-3">DOs assigned to this driver that never even got delivered, if known now.</p>
           {undelivered.map((row, i) => (
             <RowGroup key={i} onRemove={() => removeRow(setUndelivered)(i)}>
               <InvoiceInput value={row.invoice} onChange={(v) => updateRow(setUndelivered)(i, 'invoice', v)} />
@@ -523,14 +526,14 @@ export default function NewLogPage() {
         </section>
 
         {/* PART 4: MISSION — moved ahead of From Delivery (latest amendment) */}
-        <section className="bg-white rounded-xl p-5 shadow-sm border border-depot-700/10">
-          <h2 className="font-display font-semibold text-depot-900 mb-4">Mission</h2>
-          <p className="text-xs text-depot-700/60 mb-3">Things that need to be done.</p>
+        <section className="bg-white rounded-2xl p-4 border border-line">
+          <h2 className="font-bold text-ink mb-4">Mission</h2>
+          <p className="text-xs text-muted mb-3">Things that need to be done.</p>
           {missions.map((row, i) => (
             <RowGroup key={i} onRemove={missions.length > 1 ? () => removeRow(setMissions)(i) : null}>
               <input value={row.task} onChange={(e) => updateRow(setMissions)(i, 'task', e.target.value)}
                 className="input flex-1" placeholder="Task description" />
-              <label className="flex items-center gap-1.5 text-sm text-depot-700 whitespace-nowrap">
+              <label className="flex items-center gap-1.5 text-sm text-ink whitespace-nowrap min-h-[44px]">
                 <input type="checkbox" checked={row.done} onChange={(e) => updateRow(setMissions)(i, 'done', e.target.checked)} />
                 Done
               </label>
@@ -542,85 +545,57 @@ export default function NewLogPage() {
         {/* PART 3: FROM DELIVERY — locked at creation. Latest amendment: cash/cheque/stock
             only have real answers once the driver is back, so this section is shown greyed
             out here and becomes fillable once you open the saved log again. */}
-        <section className="bg-depot-100/60 rounded-xl p-5 border border-depot-700/10 opacity-70">
+        <section className="bg-canvas rounded-2xl p-4 border border-line opacity-80">
           <div className="flex items-center justify-between mb-1">
-            <h2 className="font-display font-semibold text-depot-700/70">From Delivery</h2>
-            <span className="text-xs font-semibold bg-depot-700/10 text-depot-700/60 px-2 py-1 rounded-full">Locked until saved</span>
+            <h2 className="font-bold text-muted">From Delivery</h2>
+            <span className="text-xs font-semibold bg-ink/10 text-muted px-3 py-1 rounded-full">Locked until saved</span>
           </div>
-          <p className="text-xs text-depot-700/60">
+          <p className="text-xs text-muted">
             Cash, cheque and stock brought back only make sense once the driver returns — save this log first, then open it to fill this in.
           </p>
         </section>
 
         {/* PART 5: STATUS — also locked at creation, same reason as above. */}
-        <section className="bg-depot-100/60 rounded-xl p-5 border border-depot-700/10 opacity-70">
+        <section className="bg-canvas rounded-2xl p-4 border border-line opacity-80">
           <div className="flex items-center justify-between mb-1">
-            <h2 className="font-display font-semibold text-depot-700/70">Status</h2>
-            <span className="text-xs font-semibold bg-depot-700/10 text-depot-700/60 px-2 py-1 rounded-full">Locked until saved</span>
+            <h2 className="font-bold text-muted">Status</h2>
+            <span className="text-xs font-semibold bg-ink/10 text-muted px-3 py-1 rounded-full">Locked until saved</span>
           </div>
-          <p className="text-xs text-depot-700/60">
+          <p className="text-xs text-muted">
             Errors are usually only found once the driver is back from the run — save this log first, then open it to flag any.
           </p>
         </section>
 
         {/* REWARD PREVIEW */}
-        <section className={`rounded-xl p-4 border ${rewardEarned ? 'bg-bonus-light border-bonus/30' : 'bg-depot-100 border-depot-700/10'}`}>
-          <p className={`text-sm font-medium ${rewardEarned ? 'text-bonus' : 'text-depot-700/70'}`}>
+        <section className={`rounded-2xl p-4 border border-line ${rewardEarned ? 'bg-pine-soft' : 'bg-white'}`}>
+          <p className={`text-sm font-medium ${rewardEarned ? 'text-pine-dark' : 'text-muted'}`}>
             {rewardEarned
               ? `This log qualifies for the RM${REWARD_AMOUNT} bonus (To Delivery total exceeds RM${REWARD_THRESHOLD.toLocaleString()}, no active errors).`
               : `Not yet eligible for the RM${REWARD_AMOUNT} bonus. Needs To Delivery total over RM${REWARD_THRESHOLD.toLocaleString()} and zero flagged errors.`}
           </p>
-          <p className="text-xs text-depot-700/50 mt-1">
+          <p className="text-xs text-muted mt-1">
             Note: once resolved, Sales/Customer errors still allow the bonus — but Operation/Logistics errors permanently disqualify this log.
           </p>
         </section>
 
-        {submitError && <p className="text-flag text-sm">{submitError}</p>}
+        {submitError && <Highlight tone="rose">{submitError}</Highlight>}
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-full bg-route text-white font-medium py-3 rounded-lg hover:opacity-90 transition disabled:opacity-50"
-        >
-          {saving ? 'Saving…' : 'Save Dispatch Log'}
-        </button>
+        <Button type="submit" full busy={saving} busyLabel="Saving…">Save dispatch log</Button>
       </form>
 
-      <style jsx global>{`
-        .input {
-          padding: 0.55rem 0.75rem;
-          border-radius: 0.5rem;
-          border: 1px solid rgba(43, 58, 74, 0.15);
-          font-size: 0.9rem;
-          width: 100%;
-        }
-        .input:focus {
-          outline: none;
-          box-shadow: 0 0 0 2px #3E7CB1;
-        }
-      `}</style>
-    </div>
+    </Shell>
   );
 }
 
-function Field({ label, children }) {
-  return (
-    <label className="block">
-      <span className="block text-xs font-medium text-depot-700/70 mb-1">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-// Amendment 3: "DO-" prefix is fixed and shown; user only types the digits after it
+// "DO-" prefix is fixed and shown; user only types the digits after it
 function InvoiceInput({ value, onChange }) {
   return (
-    <div className="flex items-center border border-depot-700/15 rounded-lg overflow-hidden bg-white">
-      <span className="bg-depot-100 px-2.5 py-2 text-sm text-depot-700/70 font-semibold">DO-</span>
+    <div className="flex items-center min-h-[44px] border border-line rounded-md overflow-hidden bg-white focus-within:border-pine">
+      <span className="bg-canvas self-stretch flex items-center px-3 text-sm text-muted font-semibold">DO-</span>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, ''))}
-        className="flex-1 px-2 py-2 text-sm focus:outline-none min-w-0"
+        className="flex-1 px-3 min-h-[44px] focus:outline-none min-w-0 bg-transparent"
         placeholder="06244"
         inputMode="numeric"
       />
@@ -630,11 +605,11 @@ function InvoiceInput({ value, onChange }) {
 
 function RowGroup({ children, onRemove }) {
   return (
-    <div className="flex items-center gap-2 mb-2">
+    <div className="flex items-center gap-1 mb-2">
       <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2">{children}</div>
       {onRemove && (
-        <button type="button" onClick={onRemove} className="text-depot-700/40 hover:text-flag text-lg px-1">
-          ×
+        <button type="button" onClick={onRemove} aria-label="Remove row" className="w-11 h-11 flex items-center justify-center text-muted hover:text-rose">
+          <Icon name="cross" className="w-5 h-5" />
         </button>
       )}
     </div>
@@ -643,12 +618,11 @@ function RowGroup({ children, onRemove }) {
 
 function AddButton({ onClick, label, variant = 'default' }) {
   const styles = variant === 'flag'
-    ? 'text-flag border-flag/30 hover:bg-flag-light'
-    : 'text-route border-route/30 hover:bg-route-light';
+    ? 'text-amber-ink border-amber/40 hover:bg-amber-soft'
+    : 'text-pine border-pine/40 hover:bg-pine-soft';
   return (
-    <button type="button" onClick={onClick} className={`text-sm font-medium border rounded-lg px-3 py-1.5 mt-1 ${styles}`}>
-      + {label}
+    <button type="button" onClick={onClick} className={`text-sm font-semibold border rounded-xl px-4 min-h-[44px] mt-1 inline-flex items-center gap-2 ${styles}`}>
+      <Icon name="plus" className="w-5 h-5" />{label}
     </button>
   );
 }
-

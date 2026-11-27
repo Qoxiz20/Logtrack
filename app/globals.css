@@ -2,22 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap');
-
-body {
-  background-color: #F6F4F0;
-  font-family: 'Inter', sans-serif;
-  color: #131A22;
+/* LHG shared base styles: paste under the @tailwind lines in app/globals.css. Master copy: LHG Journey. */
+html, body { background: #F2F4F3; color: #1A2433; }
+body { font-feature-settings: "tnum" 1; }                       /* numbers line up (rule 51) */
+:focus-visible { outline: 2px solid #145C4B; outline-offset: 2px; }
+/* Every tappable thing dims the instant it's pressed (rule 10). */
+button:not(:disabled):active, a[href]:active, label:has(> input[type="file"]):active, select:active { opacity: .7; }
+html { -webkit-tap-highlight-color: transparent; }
+input[type="checkbox"], input[type="radio"] { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }   /* rule 8 */
+/* Motion (rules 29, 32, 33): under 300ms, eased. "pop" = success, "shake" = error. */
+@keyframes lhg-pop { 0% { transform: scale(.85); opacity: 0; } 70% { transform: scale(1.05); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes lhg-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.pop { animation: lhg-pop 280ms cubic-bezier(.3, .7, .4, 1) both; }
+.shake { animation: lhg-shake 240ms ease-in-out 2; }
+/* Phone setting "Reduce motion" on: no movement, at most a quick fade (rule 40). */
+@keyframes lhg-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+  .pop { animation: lhg-fade 200ms ease both !important; }
 }
 
-h1, h2, h3, .font-display {
-  font-family: 'Space Grotesk', sans-serif;
-}
+/* Wheels: all text in capital letters, everywhere in the app (kept on purpose) */
+body { text-transform: uppercase; }
+input::placeholder, textarea::placeholder { text-transform: uppercase; }
+/* Phones: 16px inputs so the screen doesn't zoom when you tap a box */
+@media (max-width: 767px) { input, select, textarea { font-size: 16px; } }
 
-/* Amendment 2: all text in capital letters, everywhere in the app */
-body {
-  text-transform: uppercase;
-}
-input::placeholder, textarea::placeholder {
-  text-transform: uppercase;
+/* One box style for every input / dropdown (LHG kit: 44px, line border, 6px corners, pine focus) */
+@layer components {
+  .input { width: 100%; min-height: 44px; padding: 0 0.75rem; border-radius: 6px; border: 1px solid rgba(26,36,51,.13); background: #fff; color: #1A2433; }
+  textarea.input { padding: 0.6rem 0.75rem; }
+  .input:focus { outline: none; border-color: #145C4B; }
+  .input:disabled { background: #F2F4F3; color: #5D6B7A; }
 }

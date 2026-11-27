@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
-import NavDrawer from '@/components/NavDrawer';
+import Shell from '@/components/Shell';
+import { useToast } from '@/components/Toast';
+import { Button, Card, Skeleton, inputCls } from '@/components/ui';
 
 function currentYearMonth() {
   const now = new Date();
@@ -23,6 +24,7 @@ function formatMonthDay(dateStr) {
 
 export default function OutboundAccuracyPage() {
   const router = useRouter();
+  const toast = useToast();
   const [yearMonth, setYearMonth] = useState(currentYearMonth());
   const [reportText, setReportText] = useState('');
   const [loading, setLoading] = useState(true);
@@ -121,57 +123,34 @@ export default function OutboundAccuracyPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      alert('Could not copy automatically — please select the text and copy manually.');
+      toast.error('Could not copy automatically — please select the text and copy manually.');
     }
   }
 
   return (
-    <div className="min-h-screen bg-paper pb-16">
-      <header className="bg-depot-900 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <NavDrawer />
-          <h1 className="font-display text-xl text-paper font-bold">Outbound Accuracy</h1>
-        </div>
-        <Link href="/rewards" className="text-depot-100/70 text-sm hover:text-paper">← Reward System</Link>
-      </header>
+    <Shell title="Outbound accuracy" back="/rewards" backLabel="Reports">
+      <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-xs text-muted">Operation-department errors, by loader, with a monthly accuracy summary.</p>
+        <input type="month" value={yearMonth} onChange={(e) => setYearMonth(e.target.value)} className={`${inputCls} sm:w-auto`} />
+      </Card>
 
-      <main className="max-w-2xl mx-auto px-4 py-6 space-y-4">
-        <section className="bg-white rounded-xl p-4 shadow-sm border border-depot-700/10 flex items-center justify-between">
-          <p className="text-xs text-depot-700/60">Operation-department errors, by loader, with a monthly accuracy summary.</p>
-          <input type="month" value={yearMonth} onChange={(e) => setYearMonth(e.target.value)} className="input w-auto" />
-        </section>
-
-        {loading ? (
-          <p className="text-depot-700">Loading…</p>
-        ) : (
-          <section className="bg-white rounded-xl p-4 shadow-sm border border-depot-700/10">
-            <div className="flex justify-end mb-2">
-              <button onClick={handleCopy} className="bg-route text-white text-xs font-medium px-3 py-1.5 rounded-lg">
-                {copied ? 'Copied!' : 'Copy to Clipboard'}
-              </button>
-            </div>
-            <textarea
-              readOnly
-              value={reportText}
-              rows={20}
-              className="w-full text-xs font-mono p-3 rounded-lg border border-depot-700/15 bg-depot-100 text-depot-900"
-            />
-          </section>
-        )}
-      </main>
-
-      <style jsx global>{`
-        .input {
-          padding: 0.55rem 0.75rem;
-          border-radius: 0.5rem;
-          border: 1px solid rgba(43, 58, 74, 0.15);
-          font-size: 0.9rem;
-        }
-        .input:focus {
-          outline: none;
-          box-shadow: 0 0 0 2px #3E7CB1;
-        }
-      `}</style>
-    </div>
+      {loading ? (
+        <Skeleton className="h-64" />
+      ) : (
+        <Card>
+          <div className="flex justify-end mb-2">
+            <Button variant={copied ? 'secondary' : 'primary'} onClick={handleCopy} className="!min-h-[44px]">
+              {copied ? 'Copied!' : 'Copy to clipboard'}
+            </Button>
+          </div>
+          <textarea
+            readOnly
+            value={reportText}
+            rows={20}
+            className="w-full text-xs font-mono p-3 rounded-xl border border-line bg-canvas text-ink"
+          />
+        </Card>
+      )}
+    </Shell>
   );
 }
