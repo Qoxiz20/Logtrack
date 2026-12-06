@@ -28,6 +28,16 @@ export function Button({ variant = 'primary', busy = false, busyLabel = 'Savingâ
   );
 }
 
+// A link that looks like the primary button (e.g. "New log", "Add shipment").
+export function ButtonLink({ href, children, className = '' }) {
+  return (
+    <Link href={href} className={`min-h-[48px] px-5 rounded-xl text-[15px] font-semibold inline-flex items-center justify-center gap-2 bg-pine text-white hover:bg-pine-dark shrink-0 ${className}`}>
+      <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" /></svg>
+      {children}
+    </Link>
+  );
+}
+
 export function Field({ label, hint, children, className = '' }) {
   return (
     <label className={`block ${className}`}>

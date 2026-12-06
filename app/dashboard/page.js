@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
 import Shell from '@/components/Shell';
 import { Chevron } from '@/components/Icons';
-import { Badge, Highlight, SkeletonList } from '@/components/ui';
+import { Badge, ButtonLink, Highlight, SkeletonList } from '@/components/ui';
 
 // Home = a list of month folders.
 export default function Dashboard() {
@@ -49,7 +49,7 @@ export default function Dashboard() {
   const openTotal = months.reduce((n, m) => n + (m.total - m.completed), 0);
 
   return (
-    <Shell title="Dispatch logs" subtitle="Pick a month to see its logs">
+    <Shell title="Dispatch logs" subtitle="Pick a month to see its logs" actions={<ButtonLink href="/new-log">New log</ButtonLink>}>
       {loading && <SkeletonList rows={3} />}
 
       {!loading && openTotal > 0 && (

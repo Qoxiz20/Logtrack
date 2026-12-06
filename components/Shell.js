@@ -1,22 +1,26 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import { Icon } from '@/components/Icons';
 import { BackLink } from '@/components/ui';
 
-// Page frame: left tabs on tablet/computer, bottom bar on phones (raised "New log" button in the middle).
+// Page frame: left tabs on tablet/computer, bottom bar on phones (the last phone tab, "More", holds Team and Log out).
 const ITEMS = [
-  { key: 'logs', label: 'Logs', href: '/dashboard', icon: 'truck', match: (p) => p.startsWith('/dashboard') || p.startsWith('/log/') },
-  { key: 'new', label: 'New log', href: '/new-log', icon: 'plus', match: (p) => p.startsWith('/new-log') },
+  { key: 'home', label: 'Home', href: '/home', icon: 'home', match: (p) => p.startsWith('/home') },
+  { key: 'logs', label: 'Logs', href: '/dashboard', icon: 'truck', match: (p) => p.startsWith('/dashboard') || p.startsWith('/log/') || p.startsWith('/new-log') },
+  { key: 'containers', label: 'Containers', href: '/containers', icon: 'box', match: (p) => p.startsWith('/containers') },
   { key: 'reports', label: 'Reports', href: '/rewards', icon: 'chart', match: (p) => p.startsWith('/rewards') },
   { key: 'team', label: 'Team', href: '/people', icon: 'person', match: (p) => p.startsWith('/people') },
 ];
+const PHONE_MAIN = ['home', 'logs', 'containers', 'reports'];
 
 export default function Shell({ title, subtitle, back, backLabel, actions, children }) {
   const pathname = usePathname() || '';
   const router = useRouter();
+  const [moreOpen, setMoreOpen] = useState(false);
   const logout = async () => { await supabase.auth.signOut(); router.replace('/login'); };
 
   const side = (active) =>
@@ -24,7 +28,8 @@ export default function Shell({ title, subtitle, back, backLabel, actions, child
   const tab = (active) =>
     `flex-1 h-[60px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? 'text-pine' : 'text-muted'}`;
 
-  const phoneOrder = ['logs', 'reports', 'new', 'team'].map((k) => ITEMS.find((i) => i.key === k));
+  const phoneItems = PHONE_MAIN.map((k) => ITEMS.find((i) => i.key === k));
+  const teamActive = ITEMS.find((i) => i.key === 'team').match(pathname);
 
   return (
     <div className="min-h-dvh md:flex">
@@ -62,29 +67,32 @@ export default function Shell({ title, subtitle, back, backLabel, actions, child
         </div>
       </main>
 
-      {/* Bottom bar (phones) */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-line flex items-start px-1 pt-2"
-           style={{ paddingBottom: 'env(safe-area-inset-bottom)', height: 'calc(76px + env(safe-area-inset-bottom))' }}>
-        {phoneOrder.map((i) => {
-          const active = i.match(pathname);
-          if (i.key === 'new') {
-            return (
-              <Link key={i.key} href={i.href} className={`${tab(true)} relative justify-end`}>
-                <span className="absolute -top-[26px] w-[60px] h-[60px] rounded-full bg-pine border-4 border-white shadow-md flex items-center justify-center">
-                  <svg viewBox="0 0 24 24" className="w-7 h-7" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" /></svg>
-                </span>
-                {i.label}
-              </Link>
-            );
-          }
-          return (
-            <Link key={i.key} href={i.href} className={tab(active)}>
-              <Icon name={i.icon} className="w-[26px] h-[26px]" />{i.label}
+      {/* "More" sheet (phones): Team and Log out */}
+      {moreOpen && (
+        <div className="md:hidden fixed inset-0 z-40" onClick={() => setMoreOpen(false)}>
+          <div className="absolute inset-x-3 bg-white border border-line rounded-2xl p-2 shadow-lg"
+               style={{ bottom: 'calc(88px + env(safe-area-inset-bottom))' }} onClick={(e) => e.stopPropagation()}>
+            <Link href="/people" onClick={() => setMoreOpen(false)} className="min-h-[52px] flex items-center gap-3 px-3 rounded-xl text-[15px] font-semibold">
+              <Icon name="person" className="w-6 h-6" />Team
             </Link>
-          );
-        })}
-        <button onClick={logout} className={tab(false)}>
-          <Icon name="logout" className="w-[26px] h-[26px]" />Log out
+            <button onClick={logout} className="min-h-[52px] w-full flex items-center gap-3 px-3 rounded-xl text-[15px] font-semibold text-rose">
+              <Icon name="logout" className="w-6 h-6" />Log out
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom bar (phones) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white border-t border-line flex items-start px-1 pt-2"
+           style={{ paddingBottom: 'env(safe-area-inset-bottom)', height: 'calc(76px + env(safe-area-inset-bottom))' }}>
+        {phoneItems.map((i) => (
+          <Link key={i.key} href={i.href} className={tab(i.match(pathname))} onClick={() => setMoreOpen(false)}>
+            <Icon name={i.icon} className="w-[26px] h-[26px]" />{i.label}
+          </Link>
+        ))}
+        <button onClick={() => setMoreOpen((v) => !v)} className={tab(moreOpen || teamActive)} aria-expanded={moreOpen}>
+          <svg viewBox="0 0 24 24" className="w-[26px] h-[26px]" aria-hidden="true"><path d="M5 12 H5.1 M12 12 H12.1 M19 12 H19.1" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" /></svg>
+          More
         </button>
       </nav>
     </div>

@@ -1,0 +1,374 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabaseClient';
+import { hasPower } from '@/lib/access';
+import { STEPS, STEP_COLS, NUMBER_COLS, DATE_COLS, attention, currentStep, daysBetween, doneCount, fmtDate, missingInfo, stepDone, stepSummary, todayISO } from '@/lib/containers';
+import { SHIPPING_LINES, trackingUrl } from '@/lib/shippingLines';
+import { deleteFile, fmtSize, openFile, uploadFiles } from '@/lib/containerFiles';
+import Shell from '@/components/Shell';
+import { Icon } from '@/components/Icons';
+import { Badge, Button, Card, ConfirmDialog, Field, Highlight, Skeleton, inputCls } from '@/components/ui';
+import { useToast } from '@/components/Toast';
+
+const CUR = ['USD', 'MYR'];
+
+// ---------- small form pieces ----------
+function Tick({ label, checked, onChange }) {
+  return (
+    <label className="flex items-center gap-3 min-h-[44px] cursor-pointer">
+      <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} className="w-6 h-6 accent-pine" />
+      <span className="text-[15px] font-medium normal-case">{label}</span>
+    </label>
+  );
+}
+function Money({ label, amount, cur, onAmount, onCur, fixedMYR }) {
+  return (
+    <Field label={label}>
+      <div className="flex gap-2">
+        {fixedMYR ? <div className="min-h-[44px] px-3 flex items-center rounded-md border border-line bg-canvas text-sm font-semibold">MYR</div> : (
+          <select value={cur} onChange={(e) => onCur(e.target.value)} className={`${inputCls} !w-24`}>{CUR.map((c) => <option key={c}>{c}</option>)}</select>
+        )}
+        <input type="number" inputMode="decimal" step="0.01" min="0" value={amount ?? ''} onChange={(e) => onAmount(e.target.value)} className={inputCls} placeholder="0.00" />
+      </div>
+    </Field>
+  );
+}
+const DateField = ({ label, v, set }) => (
+  <Field label={label}><input type="date" value={v || ''} onChange={(e) => set(e.target.value)} className={inputCls} /></Field>
+);
+
+function StepForm({ n, d, set }) {
+  const f = (k) => (v) => set(k, v);
+  if (n === 1) return (<>
+    <Money label="Deposit amount" amount={d.s1_amount} cur={d.s1_currency} onAmount={f('s1_amount')} onCur={f('s1_currency')} />
+    <DateField label="Date paid" v={d.s1_date} set={f('s1_date')} />
+    <Tick label="Deposit paid" checked={d.s1_done} onChange={f('s1_done')} />
+  </>);
+  if (n === 2) return (<>
+    <Field label="B/L number"><input value={d.bl_number || ''} onChange={(e) => set('bl_number', e.target.value)} className={inputCls} placeholder="Bill of lading number" /></Field>
+    <Field label="Shipping line">
+      <input list="lines" value={d.shipping_line || ''} onChange={(e) => set('shipping_line', e.target.value)} className={inputCls} placeholder="e.g. MSC" autoComplete="off" />
+      <datalist id="lines">{SHIPPING_LINES.map((l) => <option key={l.name} value={l.name} />)}</datalist>
+    </Field>
+    <Tick label="ETA checked on the shipping line site" checked={d.eta_checked_today} onChange={f('eta_checked_today')} />
+    <Tick label="B/L step done" checked={d.s2_done} onChange={f('s2_done')} />
+  </>);
+  if (n === 3) return (<>
+    <Field label="Container number"><input value={d.container_no || ''} onChange={(e) => set('container_no', e.target.value)} className={inputCls} /></Field>
+    <Tick label="Same as the B/L" checked={d.s3_container_ok} onChange={f('s3_container_ok')} />
+    <Field label="Seal / lock number"><input value={d.seal_no || ''} onChange={(e) => set('seal_no', e.target.value)} className={inputCls} /></Field>
+    <Tick label="Same as the supplier's photo" checked={d.s3_seal_ok} onChange={f('s3_seal_ok')} />
+    <p className="text-xs text-muted normal-case">Add the supplier's photos or zip under Files below.</p>
+    <Tick label="QC OK" checked={d.s3_done} onChange={f('s3_done')} />
+  </>);
+  if (n === 4) return (<>
+    <DateField label="ETA" v={d.eta} set={f('eta')} />
+    <div className="grid grid-cols-2 gap-3">
+      <Field label="Free days inside port"><input type="number" inputMode="numeric" min="0" value={d.free_days_port ?? ''} onChange={(e) => set('free_days_port', e.target.value)} className={inputCls} /></Field>
+      <Field label="Days allowed outside port"><input type="number" inputMode="numeric" min="0" value={d.free_days_outside ?? ''} onChange={(e) => set('free_days_outside', e.target.value)} className={inputCls} /></Field>
+    </div>
+    <Tick label="Permit needed" checked={d.permit_needed} onChange={f('permit_needed')} />
+    <Tick label="ETA & permit done" checked={d.s4_done} onChange={f('s4_done')} />
+  </>);
+  if (n === 5) return (<>
+    <Money label="Final payment" amount={d.s5_amount} cur={d.s5_currency} onAmount={f('s5_amount')} onCur={f('s5_currency')} />
+    <DateField label="Date paid" v={d.s5_date} set={f('s5_date')} />
+    <Tick label="Final payment paid" checked={d.s5_done} onChange={f('s5_done')} />
+  </>);
+  if (n === 6) return (<>
+    <Field label="What did you receive?">
+      <select value={d.s6_type || ''} onChange={(e) => set('s6_type', e.target.value)} className={inputCls}>
+        <option value="">Not chosen</option><option value="physical">Physical documents</option><option value="surrendered">Surrendered B/L</option>
+      </select>
+    </Field>
+    <DateField label="Date received" v={d.s6_date} set={f('s6_date')} />
+    <Tick label="Documents received" checked={d.s6_done} onChange={f('s6_done')} />
+  </>);
+  if (n === 7) return (<>
+    <DateField label="Date documents given to Freight Forwarder" v={d.s7_docs_date} set={f('s7_docs_date')} />
+    <Money label="Port charges paid to shipping line" amount={d.s7_port_amount} cur={d.s7_port_currency} onAmount={f('s7_port_amount')} onCur={f('s7_port_currency')} />
+    <DateField label="Date port charges paid" v={d.s7_port_paid_date} set={f('s7_port_paid_date')} />
+    <Tick label="Step done" checked={d.s7_done} onChange={f('s7_done')} />
+  </>);
+  if (n === 8) return (<>
+    <DateField label="K1 chit date" v={d.s8_date} set={f('s8_date')} />
+    <Tick label="Customs tax complete" checked={d.s8_done} onChange={f('s8_done')} />
+  </>);
+  if (n === 9) return (<>
+    <DateField label="Date loaded into warehouse" v={d.s9_inbound_date} set={f('s9_inbound_date')} />
+    <Money label="Labour fee" amount={d.s9_labour_fee} fixedMYR onAmount={f('s9_labour_fee')} />
+    <Tick label="Inbound done" checked={d.s9_done} onChange={f('s9_done')} />
+  </>);
+  if (n === 10) return (<>
+    <Tick label="Physical filing done" checked={d.s10_physical} onChange={f('s10_physical')} />
+    <Tick label="Google Drive filing done" checked={d.s10_drive} onChange={f('s10_drive')} />
+    <Tick label="Filing done" checked={d.s10_done} onChange={f('s10_done')} />
+  </>);
+  return (<>
+    <Money label="Amount paid to Freight Forwarder" amount={d.s11_amount} cur={d.s11_currency} onAmount={f('s11_amount')} onCur={f('s11_currency')} />
+    <DateField label="Date paid" v={d.s11_date} set={f('s11_date')} />
+    <Tick label="Paid" checked={d.s11_done} onChange={f('s11_done')} />
+  </>);
+}
+
+export default function ShipmentPage() {
+  const { id } = useParams();
+  const router = useRouter();
+  const toast = useToast();
+  const fileRef = useRef(null);
+  const [allowed, setAllowed] = useState(null);
+  const [userId, setUserId] = useState(null);
+  const [row, setRow] = useState(null);
+  const [files, setFiles] = useState([]);
+  const [open, setOpen] = useState(null);       // step number being edited
+  const [draft, setDraft] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [head, setHead] = useState(null);       // invoice details editor
+  const [delOpen, setDelOpen] = useState(false);
+  const [suppliers, setSuppliers] = useState([]);
+
+  async function load() {
+    const { data, error } = await supabase.from('container_shipments').select('*').eq('id', id).maybeSingle();
+    if (error || !data) { toast.error(error || 'Shipment not found.'); router.replace('/containers'); return; }
+    setRow(data);
+    const { data: fl } = await supabase.from('container_files').select('*').eq('shipment_id', id).order('created_at', { ascending: false });
+    setFiles(fl || []);
+  }
+  useEffect(() => {
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      setUserId(user?.id || null);
+      const ok = hasPower(user, 'wheels_containers');
+      setAllowed(ok);
+      if (!ok) return;
+      await load();
+      const { data } = await supabase.from('container_suppliers').select('name').order('name');
+      setSuppliers((data || []).map((s) => s.name));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  if (allowed === false) {
+    return <Shell title="Shipment" back="/containers" backLabel="Container tracker"><Highlight tone="sky" icon="lock">You don’t have permission to open this. Ask Liau.</Highlight></Shell>;
+  }
+  if (!row) return <Shell title="Shipment" back="/containers" backLabel="Container tracker"><Skeleton className="h-40" /><Skeleton className="h-64" /></Shell>;
+
+  const today = todayISO();
+  const why = attention(row, today);
+  const missing = missingInfo(row);
+  const cur = currentStep(row);
+  const toEta = row.eta ? daysBetween(today, row.eta) : null;
+  const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+
+  function openStep(n) {
+    if (open === n) { setOpen(null); return; }
+    const d = {};
+    STEP_COLS[n].forEach((c) => { d[c] = row[c]; });
+    if (n === 2) d.eta_checked_today = false;
+    setDraft(d); setOpen(n);
+  }
+
+  async function saveStep(n) {
+    setSaving(true);
+    try {
+      const patch = {};
+      STEP_COLS[n].forEach((c) => {
+        let v = draft[c];
+        if (NUMBER_COLS.includes(c)) v = v === '' || v === null || v === undefined ? null : Number(v);
+        else if (DATE_COLS.includes(c)) v = v || null;
+        else if (typeof v === 'string') v = v.trim() || null;
+        patch[c] = v;
+      });
+      if (n === 2 && draft.eta_checked_today) patch.eta_checked_on = today;
+      if (n === 6 && !patch.s6_type) patch.s6_type = null;
+      const { error } = await supabase.from('container_shipments').update(patch).eq('id', id);
+      if (error) throw error;
+      toast('Saved');
+      setOpen(null);
+      await load();
+    } catch (e) { toast.error(e); }
+    setSaving(false);
+  }
+
+  async function markEtaChecked() {
+    const { error } = await supabase.from('container_shipments').update({ eta_checked_on: today }).eq('id', id);
+    if (error) toast.error(error); else { toast('Marked as checked today'); load(); }
+  }
+
+  async function saveHead() {
+    setSaving(true);
+    try {
+      const supplier = (head.supplier_name || '').trim();
+      const { error } = await supabase.from('container_shipments').update({
+        supplier_name: supplier || null, invoice_number: (head.invoice_number || '').trim() || null,
+        invoice_date: head.invoice_date || null, invoice_items: (head.invoice_items || '').trim() || null,
+      }).eq('id', id);
+      if (error) throw error;
+      if (supplier && !suppliers.some((s) => s.toLowerCase() === supplier.toLowerCase())) {
+        await supabase.from('container_suppliers').insert({ name: supplier });
+        setSuppliers([...suppliers, supplier]);
+      }
+      toast('Saved'); setHead(null); await load();
+    } catch (e) { toast.error(e); }
+    setSaving(false);
+  }
+
+  async function onPick(e) {
+    const picked = Array.from(e.target.files); e.target.value = '';
+    if (!picked.length) return;
+    setUploading(true);
+    const res = await uploadFiles(id, picked, userId);
+    setUploading(false);
+    if (res.failed.length) toast.error(`These did not upload: ${res.failed.join(', ')}`); else toast(`${res.ok} file${res.ok === 1 ? '' : 's'} added`);
+    await load();
+  }
+
+  async function removeShipment() {
+    setSaving(true);
+    try {
+      const paths = files.map((f) => f.path);
+      if (paths.length) await supabase.storage.from('containers').remove(paths);
+      const { error } = await supabase.from('container_shipments').delete().eq('id', id);
+      if (error) throw error;
+      toast('Shipment deleted');
+      router.replace('/containers');
+    } catch (e) { toast.error(e); setSaving(false); setDelOpen(false); }
+  }
+
+  const title = row.supplier_name || 'Supplier not set';
+  const sub = [row.invoice_number && `INV ${row.invoice_number}`, row.bl_number && `BL ${row.bl_number}`].filter(Boolean).join(' · ');
+
+  return (
+    <Shell title={title} subtitle={sub || 'No invoice details yet'} back="/containers" backLabel="Container tracker">
+      {why.map((w) => <Highlight key={w.key} tone={w.tone === 'sky' ? 'sky' : w.tone}>{w.text}</Highlight>)}
+      {missing.length > 0 && <Highlight tone="amber">Info not complete: add {missing.join(', ')}.</Highlight>}
+
+      {/* ETA card */}
+      <div className="bg-navy text-white rounded-2xl p-4">
+        <div className="text-[13px] text-white/70">Estimated arrival (ETA)</div>
+        <div className="text-[28px] font-bold leading-tight">{row.eta ? fmtDate(row.eta) : 'Not set yet'}</div>
+        <div className="text-[13px] text-white/70 mt-0.5">
+          {toEta !== null && !row.s9_done ? (toEta >= 0 ? `in ${toEta} day${toEta === 1 ? '' : 's'}` : `passed ${-toEta} day${toEta === -1 ? '' : 's'} ago`) : ''}
+          {row.free_days_port != null ? ` · ${row.free_days_port} free days at port` : ''}
+        </div>
+        <div className="text-xs text-white/70 mt-1">{row.eta_checked_on ? `Last checked ${fmtDate(row.eta_checked_on)}` : 'Not checked on the shipping line site yet'}</div>
+        <div className="flex flex-wrap gap-2 mt-3">
+          {row.shipping_line
+            ? <a href={trackingUrl(row.shipping_line)} target="_blank" rel="noopener noreferrer" className="min-h-[44px] px-4 rounded-xl bg-white text-navy text-[15px] font-semibold inline-flex items-center">Open {row.shipping_line} site</a>
+            : <span className="text-xs text-white/70 normal-case self-center">Add the shipping line in step 2 to get the “Open site” button.</span>}
+          <button onClick={markEtaChecked} className="min-h-[44px] px-4 rounded-xl border border-white/40 text-[15px] font-semibold">Checked today</button>
+        </div>
+        {row.bl_number && <p className="text-xs text-white/70 mt-2 normal-case">B/L number to type on the site: {row.bl_number}</p>}
+      </div>
+
+      {/* Circle - line - circle */}
+      <Card>
+        <div className="flex items-center justify-between mb-3">
+          <div className="font-bold">Progress</div>
+          <div className="text-xs text-muted">{doneCount(row)} of {STEPS.length} done</div>
+        </div>
+        <div className="overflow-x-auto -mx-1 px-1 pb-1">
+          <div className="flex items-center min-w-max">
+            {STEPS.map((s, i) => {
+              const done = stepDone(row, s.n);
+              const isCur = cur?.n === s.n;
+              return (
+                <div key={s.n} className="flex items-center">
+                  <button onClick={() => openStep(s.n)} aria-label={`Step ${s.n}: ${s.label}`} className="flex flex-col items-center gap-1 w-[68px]">
+                    <span className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold border-2 ${done ? 'bg-pine border-pine text-white' : isCur ? 'bg-white border-pine text-pine' : 'bg-white border-line text-muted'}`}>
+                      {done ? <svg viewBox="0 0 24 24" className="w-5 h-5"><path d="M5 12.5 L10 17.5 L19 7" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg> : s.n}
+                    </span>
+                    <span className={`text-[10px] leading-tight text-center ${isCur ? 'font-bold text-ink' : 'text-muted'}`}>{s.short}</span>
+                  </button>
+                  {i < STEPS.length - 1 && <span className={`h-0.5 w-3 -mt-5 ${done ? 'bg-pine' : 'bg-line'}`} />}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </Card>
+
+      {/* All steps (tap to fill in) */}
+      <Card className="!p-0 overflow-hidden">
+        {STEPS.map((s) => {
+          const done = stepDone(row, s.n);
+          const isOpen = open === s.n;
+          return (
+            <div key={s.n} className="border-b border-line last:border-0">
+              <button onClick={() => openStep(s.n)} className="w-full flex items-center gap-3 min-h-[60px] px-4 py-2 text-left">
+                <span className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-sm font-bold border-2 ${done ? 'bg-pine border-pine text-white' : 'bg-white border-line text-muted'}`}>{done ? '✓' : s.n}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[15px] font-semibold">{s.label}</span>
+                  <span className="block text-xs text-muted truncate normal-case">{stepSummary(row, s.n)}</span>
+                </span>
+                <span className="text-[13px] font-semibold text-pine">{isOpen ? 'Close' : 'Edit'}</span>
+              </button>
+              {isOpen && (
+                <div className="px-4 pb-4 space-y-3 bg-canvas/60">
+                  <StepForm n={s.n} d={draft} set={set} />
+                  <Button full busy={saving} onClick={() => saveStep(s.n)}>Save step {s.n}</Button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </Card>
+
+      {/* Invoice details */}
+      <Card>
+        <div className="flex items-center justify-between">
+          <div className="font-bold">Invoice details</div>
+          {!head && <button onClick={() => setHead({ supplier_name: row.supplier_name || '', invoice_number: row.invoice_number || '', invoice_date: row.invoice_date || '', invoice_items: row.invoice_items || '' })} className="min-h-[44px] text-[13px] font-semibold text-pine">Edit</button>}
+        </div>
+        {head ? (
+          <div className="space-y-3 mt-2">
+            <Field label="Supplier">
+              <input list="sup2" value={head.supplier_name} onChange={(e) => setHead({ ...head, supplier_name: e.target.value })} className={inputCls} autoComplete="off" />
+              <datalist id="sup2">{suppliers.map((s) => <option key={s} value={s} />)}</datalist>
+            </Field>
+            <Field label="Invoice number"><input value={head.invoice_number} onChange={(e) => setHead({ ...head, invoice_number: e.target.value })} className={inputCls} /></Field>
+            <DateField label="Invoice date" v={head.invoice_date} set={(v) => setHead({ ...head, invoice_date: v })} />
+            <Field label="Invoice items"><textarea rows={3} value={head.invoice_items} onChange={(e) => setHead({ ...head, invoice_items: e.target.value })} className={`${inputCls} py-2`} /></Field>
+            <div className="flex gap-2"><Button busy={saving} onClick={saveHead} className="flex-1">Save</Button><Button variant="secondary" onClick={() => setHead(null)}>Cancel</Button></div>
+          </div>
+        ) : (
+          <dl className="text-sm mt-1 normal-case space-y-1">
+            <div className="flex justify-between gap-3"><dt className="text-muted">Supplier</dt><dd className="font-medium text-right">{row.supplier_name || '—'}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-muted">Invoice number</dt><dd className="font-medium text-right">{row.invoice_number || '—'}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-muted">Invoice date</dt><dd className="font-medium text-right">{row.invoice_date ? fmtDate(row.invoice_date) : '—'}</dd></div>
+            {row.invoice_items && <div><dt className="text-muted">Items</dt><dd className="font-medium whitespace-pre-wrap">{row.invoice_items}</dd></div>}
+          </dl>
+        )}
+      </Card>
+
+      {/* Files */}
+      <Card>
+        <div className="font-bold mb-2">Files</div>
+        <input ref={fileRef} type="file" multiple accept="image/*,application/pdf,.zip,.doc,.docx,.xls,.xlsx" className="hidden" onChange={onPick} />
+        <button onClick={() => fileRef.current?.click()} disabled={uploading}
+          className="w-full min-h-[48px] border-[1.5px] border-dashed border-ink/30 rounded-xl flex items-center justify-center gap-2 text-[15px] font-semibold text-pine disabled:opacity-50">
+          <Icon name="file" className="w-[22px] h-[22px]" />{uploading ? 'Uploading…' : 'Add PDF, photo or zip'}
+        </button>
+        {files.length === 0 && <p className="text-xs text-muted mt-2 normal-case">No files yet. Photos are made smaller automatically.</p>}
+        {files.map((f) => (
+          <div key={f.id} className="flex items-center gap-2 min-h-[52px] border-b border-line last:border-0">
+            <button onClick={() => openFile(f.path).catch((e) => toast.error(e))} className="flex-1 min-w-0 text-left">
+              <span className="block text-sm font-medium truncate normal-case">{f.name}</span>
+              <span className="block text-xs text-muted">{fmtSize(f.size_bytes || 0)} · {fmtDate(String(f.created_at).slice(0, 10))}</span>
+            </button>
+            <button aria-label={`Delete ${f.name}`} onClick={async () => { try { await deleteFile(f); await load(); } catch (e) { toast.error(e); } }} className="w-11 h-11 flex items-center justify-center">
+              <Icon name="cross" className="w-5 h-5" />
+            </button>
+          </div>
+        ))}
+      </Card>
+
+      <Button variant="danger" full onClick={() => setDelOpen(true)}>Delete this shipment</Button>
+      <ConfirmDialog open={delOpen} danger busy={saving} title="Delete this shipment?" message="The shipment and all its files will be removed. This cannot be undone."
+        confirmLabel="Delete" onConfirm={removeShipment} onCancel={() => setDelOpen(false)} />
+    </Shell>
+  );
+}

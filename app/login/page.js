@@ -27,7 +27,7 @@ export default function LoginPage() {
     if (error) {
       setError('Wrong phone number or password. Please try again.');
     } else {
-      router.push('/dashboard');
+      router.push('/home');
     }
   }
 

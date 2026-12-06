@@ -24,3 +24,11 @@ Install this as Part D of `GO_LIVE.md` in the LHG Journey package (run migration
 | `lib/access.js` | Comment updated (logic unchanged: admin or ticked for Wheels) |
 | `supabase/migration_13_journey_phase1.sql` | Copy of the shared database change, for the record (run it ONCE, from either folder) |
 | `PROJECT_STATE.md` | Updated summary, including the LHG structure |
+
+## 7 Dec 2026 - Container Tracker + new Home
+- NEW: Home page (/home) = summary of dispatch logs + container tracker. Logs, Reports and Team unchanged.
+- NEW: Containers (list, Add shipment, shipment page with 11 steps, files, "Open shipping line site").
+- Menu: Home, Logs, Containers, Reports, Team, Log out. "New log" is now a button inside Logs.
+- Power key: wheels_containers (switch on in LHG Journey - Journey package comes next). Admin always has it.
+- Run "WHEELS MIGRATION 20 container tracker.sql" in Supabase once, BEFORE using the new pages.
+- Shipping line links: edit lib/shippingLines.js.
