@@ -61,8 +61,8 @@ export default function HomePage() {
       <div className="bg-white border border-line rounded-2xl p-4">
         <Link href="/dashboard" className="flex items-center gap-2.5 min-h-[44px]">
           <Icon name="truck" className="w-[26px] h-[26px]" />
-          <span className="flex-1 text-[17px] font-bold">Dispatch logs</span>
-          <span className="text-[13px] font-semibold text-pine">Open logs</span>
+          <span className="flex-1 text-[17px] font-bold">Lorry outbound</span>
+          <span className="text-[13px] font-semibold text-pine">Open lorry</span>
           <Chevron className="w-4 h-4 text-muted" />
         </Link>
         {!sum ? <Skeleton className="h-40 mt-2" /> : (
@@ -91,14 +91,14 @@ export default function HomePage() {
         {canContainers ? (
           <Link href="/containers" className="flex items-center gap-2.5 min-h-[44px]">
             <Icon name="box" className="w-[26px] h-[26px]" />
-            <span className="flex-1 text-[17px] font-bold">Container tracker</span>
-            <span className="text-[13px] font-semibold text-pine">Open tracker</span>
+            <span className="flex-1 text-[17px] font-bold">Container inbound</span>
+            <span className="text-[13px] font-semibold text-pine">Open containers</span>
             <Chevron className="w-4 h-4 text-muted" />
           </Link>
         ) : (
           <div className="flex items-center gap-2.5 min-h-[44px]">
             <Icon name="box" className="w-[26px] h-[26px]" />
-            <span className="flex-1 text-[17px] font-bold">Container tracker</span>
+            <span className="flex-1 text-[17px] font-bold">Container inbound</span>
             <Icon name="lock" className="w-5 h-5" />
           </div>
         )}

@@ -10,7 +10,7 @@ import { BackLink } from '@/components/ui';
 // Page frame: left tabs on tablet/computer, bottom bar on phones (the last phone tab, "More", holds Team and Log out).
 const ITEMS = [
   { key: 'home', label: 'Home', href: '/home', icon: 'home', match: (p) => p.startsWith('/home') },
-  { key: 'logs', label: 'Logs', href: '/dashboard', icon: 'truck', match: (p) => p.startsWith('/dashboard') || p.startsWith('/log/') || p.startsWith('/new-log') },
+  { key: 'logs', label: 'Lorry', href: '/dashboard', icon: 'truck', match: (p) => p.startsWith('/dashboard') || p.startsWith('/log/') || p.startsWith('/new-log') },
   { key: 'containers', label: 'Containers', href: '/containers', icon: 'box', match: (p) => p.startsWith('/containers') },
   { key: 'reports', label: 'Reports', href: '/rewards', icon: 'chart', match: (p) => p.startsWith('/rewards') },
   { key: 'team', label: 'Team', href: '/people', icon: 'person', match: (p) => p.startsWith('/people') },

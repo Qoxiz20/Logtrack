@@ -70,14 +70,14 @@ export default function NewShipmentPage() {
 
   if (allowed === false) {
     return (
-      <Shell title="Add shipment" back="/containers" backLabel="Container tracker">
+      <Shell title="Add shipment" back="/containers" backLabel="Container inbound">
         <Highlight tone="sky" icon="lock">You don’t have permission to add shipments. Ask Liau.</Highlight>
       </Shell>
     );
   }
 
   return (
-    <Shell title="Add shipment" subtitle="Fill in what you have. Save any time." back="/containers" backLabel="Container tracker">
+    <Shell title="Add shipment" subtitle="Fill in what you have. Save any time." back="/containers" backLabel="Container inbound">
       <Card className="space-y-3">
         <Field label="Supplier">
           <input list="supplier-list" value={form.supplier_name} onChange={set('supplier_name')} className={inputCls} placeholder="Pick or type a new one" autoComplete="off" />

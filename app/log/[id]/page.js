@@ -269,13 +269,13 @@ export default function LogDetailPage() {
     }
   }
 
-  if (loading) return <Shell title="Dispatch log" back="/dashboard" backLabel="Logs"><SkeletonList rows={4} /></Shell>;
+  if (loading) return <Shell title="Dispatch log" back="/dashboard" backLabel="Lorry"><SkeletonList rows={4} /></Shell>;
   if (loadError) return (
-    <Shell title="Dispatch log" back="/dashboard" backLabel="Logs">
+    <Shell title="Dispatch log" back="/dashboard" backLabel="Lorry">
       <Highlight tone="rose">Could not load this log. {friendly(loadError)}</Highlight>
     </Shell>
   );
-  if (!log) return <Shell title="Dispatch log" back="/dashboard" backLabel="Logs"><p className="text-muted">Log not found.</p></Shell>;
+  if (!log) return <Shell title="Dispatch log" back="/dashboard" backLabel="Lorry"><p className="text-muted">Log not found.</p></Shell>;
 
   const locked = log.completed;
 
@@ -290,7 +290,7 @@ export default function LogDetailPage() {
   const outstandingCount = undoneMissions + unreturnedToDelivery + uncollectedMoney + unresolvedErrors + unresolvedUndelivered;
 
   return (
-    <Shell title="Dispatch log" back="/dashboard" backLabel="Logs">
+    <Shell title="Dispatch log" back="/dashboard" backLabel="Lorry">
         {/* HEADER — Amendment 2: date is now the biggest element */}
         <section className="bg-navy text-white rounded-2xl p-4">
           <div className="flex items-start justify-between">

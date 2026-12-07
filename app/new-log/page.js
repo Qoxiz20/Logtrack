@@ -295,7 +295,7 @@ export default function NewLogPage() {
   const outstandingCount = outstandingErrors.length + outstandingUndelivered.length;
 
   return (
-    <Shell title="New dispatch log" back="/dashboard" backLabel="Logs" subtitle="Fill in the morning part now — the rest is filled in when the driver is back">
+    <Shell title="New dispatch log" back="/dashboard" backLabel="Lorry" subtitle="Fill in the morning part now — the rest is filled in when the driver is back">
       {!outstandingLoading && outstandingCount > 0 && (
         <button type="button" onClick={() => setOutstandingOpen(true)} className="w-full text-left">
           <Highlight tone="amber">

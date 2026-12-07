@@ -49,7 +49,7 @@ export default function Dashboard() {
   const openTotal = months.reduce((n, m) => n + (m.total - m.completed), 0);
 
   return (
-    <Shell title="Dispatch logs" subtitle="Pick a month to see its logs" actions={<ButtonLink href="/new-log">New log</ButtonLink>}>
+    <Shell title="Lorry outbound" subtitle="Pick a month to see its logs" actions={<ButtonLink href="/new-log">New log</ButtonLink>}>
       {loading && <SkeletonList rows={3} />}
 
       {!loading && openTotal > 0 && (

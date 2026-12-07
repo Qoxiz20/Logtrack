@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
-import { hasPower } from '@/lib/access';
-import { STEPS, STEP_COLS, NUMBER_COLS, DATE_COLS, attention, currentStep, daysBetween, doneCount, fmtDate, missingInfo, stepDone, stepSummary, todayISO } from '@/lib/containers';
+import { hasPower, isAdminUser } from '@/lib/access';
+import { STEPS, STEP_COLS, NUMBER_COLS, DATE_COLS, attention, currentStep, daysBetween, doneCount, fmtDate, missingInfo, shipmentYear, stepDone, stepLine, todayISO } from '@/lib/containers';
 import { SHIPPING_LINES, trackingUrl } from '@/lib/shippingLines';
 import { deleteFile, fetchBlob, fmtSize, saveBlob, signedLinks, uploadFiles } from '@/lib/containerFiles';
 import Shell from '@/components/Shell';
@@ -39,7 +39,7 @@ const DateField = ({ label, v, set }) => (
   <Field label={label}><input type="date" value={v || ''} onChange={(e) => set(e.target.value)} className={inputCls} /></Field>
 );
 
-function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick }) {
+function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick, onDownload, paidBy }) {
   const f = (k) => (v) => set(k, v);
   if (n === 1) return (<>
     <Money label="Deposit amount" amount={d.s1_amount} cur={d.s1_currency} onAmount={f('s1_amount')} onCur={f('s1_currency')} />
@@ -63,7 +63,12 @@ function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick }) {
           <Icon name="camera" className="w-[22px] h-[22px]" />{qcUploading ? 'Uploading…' : 'Upload supplier photo'}
           <input type="file" multiple accept="image/*,.zip,application/pdf" className="hidden" onChange={onQcPick} disabled={qcUploading} />
         </label>
-        {qcPhotos.map((p) => <div key={p.id} className="text-xs text-muted truncate min-h-[28px] flex items-center normal-case">✓ {p.name}</div>)}
+        {qcPhotos.map((p) => (
+          <div key={p.id} className="flex items-center gap-2 min-h-[44px] text-xs text-muted normal-case">
+            <span className="flex-1 min-w-0 truncate">✓ {p.name}</span>
+            <button type="button" onClick={() => onDownload(p)} className="min-h-[44px] px-3 text-[13px] font-semibold text-pine">Download</button>
+          </div>
+        ))}
         {!hasPhoto && <p className="text-xs text-amber-ink mt-1 normal-case">Upload the supplier's photo first. Then you can tick “Verified”.</p>}
       </div>
       <Field label="Container number"><input value={d.container_no || ''} onChange={(e) => set('container_no', e.target.value)} className={inputCls} /></Field>
@@ -125,6 +130,11 @@ function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick }) {
     <Tick label="Step done" checked={d.s7_done} onChange={f('s7_done')} />
   </>);
   if (n === 8) return (<>
+    <Field label="K1 chit paid by">
+      <select value={d.s8_paid_by || ''} onChange={(e) => set('s8_paid_by', e.target.value)} className={inputCls}>
+        <option value="">Not chosen</option><option value="us">Us</option><option value="forwarder">Forwarder (we pay them back in step 11)</option>
+      </select>
+    </Field>
     <DateField label="K1 chit payment date" v={d.s8_date} set={f('s8_date')} />
     <Tick label="K1 chit paid" checked={d.s8_done} onChange={f('s8_done')} />
   </>);
@@ -139,6 +149,7 @@ function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick }) {
     <Tick label="Filing done" checked={d.s10_done} onChange={f('s10_done')} />
   </>);
   return (<>
+    {paidBy === 'forwarder' && <Highlight tone="sky" icon="wallet">The Forwarder paid the customs tax (K1 chit) for us. Include it in this payment together with the forwarding fee.</Highlight>}
     <Money label="Amount paid to Freight Forwarder" amount={d.s11_amount} cur={d.s11_currency} onAmount={f('s11_amount')} onCur={f('s11_currency')} />
     <DateField label="Date paid" v={d.s11_date} set={f('s11_date')} />
     <Tick label="Paid" checked={d.s11_done} onChange={f('s11_done')} />
@@ -164,6 +175,8 @@ export default function ShipmentPage() {
   const [head, setHead] = useState(null);       // invoice details editor
   const [delOpen, setDelOpen] = useState(false);
   const [suppliers, setSuppliers] = useState([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [completeOpen, setCompleteOpen] = useState(false);
 
   async function load() {
     const { data, error } = await supabase.from('container_shipments').select('*').eq('id', id).maybeSingle();
@@ -179,6 +192,7 @@ export default function ShipmentPage() {
       setUserId(user?.id || null);
       const ok = hasPower(user, 'wheels_containers');
       setAllowed(ok);
+      setIsAdmin(isAdminUser(user));
       if (!ok) return;
       await load();
       const { data } = await supabase.from('container_suppliers').select('name').order('name');
@@ -188,9 +202,9 @@ export default function ShipmentPage() {
   }, [id]);
 
   if (allowed === false) {
-    return <Shell title="Shipment" back="/containers" backLabel="Container tracker"><Highlight tone="sky" icon="lock">You don’t have permission to open this. Ask Liau.</Highlight></Shell>;
+    return <Shell title="Shipment" back="/containers" backLabel="Container inbound"><Highlight tone="sky" icon="lock">You don’t have permission to open this. Ask Liau.</Highlight></Shell>;
   }
-  if (!row) return <Shell title="Shipment" back="/containers" backLabel="Container tracker"><Skeleton className="h-40" /><Skeleton className="h-64" /></Shell>;
+  if (!row) return <Shell title="Shipment" back="/containers" backLabel="Container inbound"><Skeleton className="h-40" /><Skeleton className="h-64" /></Shell>;
 
   const today = todayISO();
   const why = attention(row, today);
@@ -198,9 +212,32 @@ export default function ShipmentPage() {
   const cur = currentStep(row);
   const toEta = row.eta ? daysBetween(today, row.eta) : null;
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+  const lockedSet = new Set(row.locked_steps || []);
+  const isLocked = (n) => row.completed || lockedSet.has(n);
+
+  async function lockStep(n, on) {
+    const next = on ? [...new Set([...(row.locked_steps || []), n])] : (row.locked_steps || []).filter((x) => x !== n);
+    const { error } = await supabase.from('container_shipments').update({ locked_steps: next }).eq('id', id);
+    if (error) throw error;
+  }
+  async function unlock(n) {
+    try { await lockStep(n, false); toast('Unlocked'); await load(); } catch (e) { toast.error(e); }
+  }
+  async function setComplete(on) {
+    setSaving(true);
+    try {
+      const { error } = await supabase.from('container_shipments').update({ completed: on, completed_at: on ? new Date().toISOString() : null }).eq('id', id);
+      if (error) throw error;
+      toast(on ? 'Container complete' : 'Reopened');
+      setCompleteOpen(false);
+      await load();
+    } catch (e) { toast.error(e); }
+    setSaving(false);
+  }
 
   async function openStep(n) {
     if (open === n) { setOpen(null); return; }
+    if (isLocked(n)) { toast(row.completed ? 'This container is complete' : 'Saved and locked. Only the admin can unlock it.'); return; }
     const d = {};
     STEP_COLS[n].forEach((c) => { d[c] = row[c]; });
     if (n === 4) {
@@ -233,6 +270,7 @@ export default function ShipmentPage() {
           .map((p) => ({ shipment_id: id, agency: p.agency?.trim() || null, permit_no: p.permit_no?.trim() || null, expiry_date: p.expiry_date || null }));
         if (rows.length) { const { error: pe } = await supabase.from('container_permits').insert(rows); if (pe) throw pe; }
       }
+      await lockStep(n, true);
       toast('Saved');
       setOpen(null);
       await load();
@@ -253,6 +291,7 @@ export default function ShipmentPage() {
         await supabase.from('container_suppliers').insert({ name: supplier });
         setSuppliers([...suppliers, supplier]);
       }
+      await lockStep(0, true);
       toast('Saved'); setHead(null); await load();
     } catch (e) { toast.error(e); }
     setSaving(false);
@@ -300,7 +339,7 @@ export default function ShipmentPage() {
   const sub = [row.invoice_number && `INV ${row.invoice_number}`, row.bl_number && `BL ${row.bl_number}`].filter(Boolean).join(' · ');
 
   return (
-    <Shell title={title} subtitle={sub || 'No invoice details yet'} back="/containers" backLabel="Container tracker">
+    <Shell title={title} subtitle={sub || 'No invoice details yet'} back={`/containers/year/${shipmentYear(row)}`} backLabel={`Containers ${shipmentYear(row)}`}>
       {why.map((w) => <Highlight key={w.key} tone={w.tone === 'sky' ? 'sky' : w.tone}>{w.text}</Highlight>)}
       {missing.length > 0 && <Highlight tone="amber">Info not complete: add {missing.join(', ')}.</Highlight>}
 
@@ -353,19 +392,30 @@ export default function ShipmentPage() {
         {STEPS.map((s) => {
           const done = stepDone(row, s.n);
           const isOpen = open === s.n;
+          const line = stepLine(row, s.n);
           return (
             <div key={s.n} className="border-b border-line last:border-0">
-              <button onClick={() => openStep(s.n)} className="w-full flex items-center gap-3 min-h-[60px] px-4 py-2 text-left">
-                <span className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-sm font-bold border-2 ${done ? 'bg-pine border-pine text-white' : 'bg-white border-line text-muted'}`}>{done ? '✓' : s.n}</span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] font-semibold">{s.label}</span>
-                  <span className="block text-xs text-muted truncate normal-case">{stepSummary(row, s.n)}</span>
-                </span>
-                <span className="text-[13px] font-semibold text-pine">{isOpen ? 'Close' : 'Edit'}</span>
-              </button>
+              <div className="w-full flex items-center gap-3 min-h-[60px] px-4 py-2">
+                <button onClick={() => openStep(s.n)} className="flex-1 min-w-0 flex items-center gap-3 text-left min-h-[44px]">
+                  <span className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-sm font-bold border-2 ${done ? 'bg-pine border-pine text-white' : 'bg-white border-line text-muted'}`}>{done ? '✓' : s.n}</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-semibold">{s.label}</span>
+                    <span className="block text-xs text-muted truncate normal-case">
+                      {line.date ? <b className="text-ink">{line.date}</b> : null}{line.date && line.text ? ' · ' : ''}{line.text || (line.date ? '' : 'Nothing entered yet')}
+                    </span>
+                  </span>
+                </button>
+                {isLocked(s.n) ? (
+                  isAdmin && !row.completed
+                    ? <button onClick={() => unlock(s.n)} className="min-h-[44px] px-2 text-[13px] font-semibold text-rose">Unlock</button>
+                    : <span className="flex items-center gap-1 text-[13px] font-semibold text-muted"><Icon name="lock" className="w-4 h-4" />Saved</span>
+                ) : (
+                  <button onClick={() => openStep(s.n)} className="min-h-[44px] px-2 text-[13px] font-semibold text-pine">{isOpen ? 'Close' : 'Edit'}</button>
+                )}
+              </div>
               {isOpen && (
                 <div className="px-4 pb-4 space-y-3 bg-canvas/60">
-                  <StepForm n={s.n} d={draft} set={set} qcPhotos={files.filter((x) => x.step === 3)} qcUploading={qcUploading} onQcPick={onQcPick} />
+                  <StepForm n={s.n} d={draft} set={set} qcPhotos={files.filter((x) => x.step === 3)} qcUploading={qcUploading} onQcPick={onQcPick} onDownload={downloadFile} paidBy={row.s8_paid_by} />
                   <Button full busy={saving} onClick={() => saveStep(s.n)}>Save</Button>
                 </div>
               )}
@@ -378,7 +428,7 @@ export default function ShipmentPage() {
       <Card>
         <div className="flex items-center justify-between">
           <div className="font-bold">Invoice details</div>
-          {!head && <button onClick={() => setHead({ supplier_name: row.supplier_name || '', invoice_number: row.invoice_number || '', invoice_date: row.invoice_date || '', invoice_items: row.invoice_items || '' })} className="min-h-[44px] text-[13px] font-semibold text-pine">Edit</button>}
+          {!head && isLocked(0) ? (isAdmin && !row.completed ? <button onClick={() => unlock(0)} className="min-h-[44px] text-[13px] font-semibold text-rose">Unlock</button> : <span className="flex items-center gap-1 text-[13px] font-semibold text-muted"><Icon name="lock" className="w-4 h-4" />Saved</span>) : !head && <button onClick={() => setHead({ supplier_name: row.supplier_name || '', invoice_number: row.invoice_number || '', invoice_date: row.invoice_date || '', invoice_items: row.invoice_items || '' })} className="min-h-[44px] text-[13px] font-semibold text-pine">Edit</button>}
         </div>
         {head ? (
           <div className="space-y-3 mt-2">
@@ -399,35 +449,43 @@ export default function ShipmentPage() {
             {row.invoice_items && <div><dt className="text-muted">Items</dt><dd className="font-medium whitespace-pre-wrap">{row.invoice_items}</dd></div>}
           </dl>
         )}
-      </Card>
 
-      {/* Files */}
-      <Card>
-        <div className="font-bold mb-2">Files</div>
-        <input ref={fileRef} type="file" multiple accept="image/*,application/pdf,.zip,.doc,.docx,.xls,.xlsx" className="hidden" onChange={onPick} />
-        <button onClick={() => fileRef.current?.click()} disabled={uploading}
-          className="w-full min-h-[48px] border-[1.5px] border-dashed border-ink/30 rounded-xl flex items-center justify-center gap-2 text-[15px] font-semibold text-pine disabled:opacity-50">
-          <Icon name="file" className="w-[22px] h-[22px]" />{uploading ? 'Uploading…' : 'Add PDF, photo or zip'}
-        </button>
-        {files.length === 0 && <p className="text-xs text-muted mt-2 normal-case">No files yet. Photos are made smaller automatically.</p>}
-        {files.map((f) => (
-          <div key={f.id} className="flex items-center gap-2 min-h-[52px] border-b border-line last:border-0">
-            <div className="flex-1 min-w-0">
-              <span className="block text-sm font-medium truncate normal-case">{f.step === 3 ? 'QC · ' : ''}{f.name}</span>
-              <span className="block text-xs text-muted">{fmtSize(f.size_bytes || 0)} · {fmtDate(String(f.created_at).slice(0, 10))}</span>
-              {/* plain links for Grok / other tools that read the page */}
-              {links[f.path]?.view && <a href={links[f.path].view} className="sr-only">Direct link to {f.name}</a>}
-            </div>
-            <button onClick={() => downloadFile(f)} disabled={busyFile === f.id} className="min-h-[44px] px-3 inline-flex items-center text-[13px] font-semibold text-pine">{busyFile === f.id ? 'Preparing…' : 'Download'}</button>
-            <button aria-label={`Delete ${f.name}`} onClick={async () => { try { await deleteFile(f); await load(); } catch (e) { toast.error(e); } }} className="w-11 h-11 flex items-center justify-center">
-              <Icon name="cross" className="w-5 h-5" />
+        <div className="mt-4 pt-3 border-t border-line">
+          <div className="text-sm font-bold mb-2">Invoice files</div>
+          {!row.completed && (<>
+            <input ref={fileRef} type="file" multiple accept="image/*,application/pdf,.zip,.doc,.docx,.xls,.xlsx" className="hidden" onChange={onPick} />
+            <button onClick={() => fileRef.current?.click()} disabled={uploading}
+              className="w-full min-h-[48px] border-[1.5px] border-dashed border-ink/30 rounded-xl flex items-center justify-center gap-2 text-[15px] font-semibold text-pine disabled:opacity-50">
+              <Icon name="file" className="w-[22px] h-[22px]" />{uploading ? 'Uploading…' : 'Add PDF, photo or zip'}
             </button>
-          </div>
-        ))}
+          </>)}
+          {files.filter((x) => x.step !== 3).length === 0 && <p className="text-xs text-muted mt-2 normal-case">No files yet. Photos are made smaller automatically.</p>}
+          {files.filter((x) => x.step !== 3).map((f) => (
+            <div key={f.id} className="flex items-center gap-2 min-h-[52px] border-b border-line last:border-0">
+              <div className="flex-1 min-w-0">
+                <span className="block text-sm font-medium truncate normal-case">{f.name}</span>
+                <span className="block text-xs text-muted">{fmtSize(f.size_bytes || 0)} · {fmtDate(String(f.created_at).slice(0, 10))}</span>
+                {links[f.path]?.view && <a href={links[f.path].view} className="sr-only">Direct link to {f.name}</a>}
+              </div>
+              <button onClick={() => downloadFile(f)} disabled={busyFile === f.id} className="min-h-[44px] px-3 inline-flex items-center text-[13px] font-semibold text-pine">{busyFile === f.id ? 'Preparing…' : 'Download'}</button>
+              {(isAdmin || !row.completed) && <button aria-label={`Delete ${f.name}`} onClick={async () => { try { await deleteFile(f); await load(); } catch (e) { toast.error(e); } }} className="w-11 h-11 flex items-center justify-center">
+                <Icon name="cross" className="w-5 h-5" />
+              </button>}
+            </div>
+          ))}
+        </div>
       </Card>
 
-      <Button variant="danger" full onClick={() => setDelOpen(true)}>Delete this shipment</Button>
-      <ConfirmDialog open={delOpen} danger busy={saving} title="Delete this shipment?" message="The shipment and all its files will be removed. This cannot be undone."
+      {row.completed ? (
+        <Highlight tone="pine">Container complete{row.completed_at ? ` on ${fmtDate(String(row.completed_at).slice(0, 10))}` : ''}. Everything is locked.</Highlight>
+      ) : row.s11_done && (
+        <Button full onClick={() => setCompleteOpen(true)}>Container complete</Button>
+      )}
+      {row.completed && isAdmin && <Button variant="secondary" full busy={saving} onClick={() => setComplete(false)}>Reopen</Button>}
+      {isAdmin && <Button variant="danger" full onClick={() => setDelOpen(true)}>Delete this container</Button>}
+      <ConfirmDialog open={completeOpen} busy={saving} title="Mark this container complete?" message="Every step will be locked and reminders stop. Only the admin can reopen it."
+        confirmLabel="Complete" onConfirm={() => setComplete(true)} onCancel={() => setCompleteOpen(false)} />
+      <ConfirmDialog open={delOpen} danger busy={saving} title="Delete this container?" message="The container and all its files will be removed. This cannot be undone."
         confirmLabel="Delete" onConfirm={removeShipment} onCancel={() => setDelOpen(false)} />
     </Shell>
   );
