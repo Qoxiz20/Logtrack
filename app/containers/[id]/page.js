@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { hasPower } from '@/lib/access';
 import { STEPS, STEP_COLS, NUMBER_COLS, DATE_COLS, attention, currentStep, daysBetween, doneCount, fmtDate, missingInfo, stepDone, stepSummary, todayISO } from '@/lib/containers';
 import { SHIPPING_LINES, trackingUrl } from '@/lib/shippingLines';
-import { deleteFile, fmtSize, openFile, uploadFiles } from '@/lib/containerFiles';
+import { deleteFile, fmtSize, signedLinks, uploadFiles } from '@/lib/containerFiles';
 import Shell from '@/components/Shell';
 import { Icon } from '@/components/Icons';
 import { Badge, Button, Card, ConfirmDialog, Field, Highlight, Skeleton, inputCls } from '@/components/ui';
@@ -122,6 +122,7 @@ export default function ShipmentPage() {
   const [userId, setUserId] = useState(null);
   const [row, setRow] = useState(null);
   const [files, setFiles] = useState([]);
+  const [links, setLinks] = useState({});
   const [open, setOpen] = useState(null);       // step number being edited
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
@@ -136,6 +137,7 @@ export default function ShipmentPage() {
     setRow(data);
     const { data: fl } = await supabase.from('container_files').select('*').eq('shipment_id', id).order('created_at', { ascending: false });
     setFiles(fl || []);
+    setLinks(await signedLinks(fl || []));
   }
   useEffect(() => {
     (async () => {
@@ -355,10 +357,11 @@ export default function ShipmentPage() {
         {files.length === 0 && <p className="text-xs text-muted mt-2 normal-case">No files yet. Photos are made smaller automatically.</p>}
         {files.map((f) => (
           <div key={f.id} className="flex items-center gap-2 min-h-[52px] border-b border-line last:border-0">
-            <button onClick={() => openFile(f.path).catch((e) => toast.error(e))} className="flex-1 min-w-0 text-left">
-              <span className="block text-sm font-medium truncate normal-case">{f.name}</span>
+            <div className="flex-1 min-w-0">
+              <a href={links[f.path]?.view || undefined} target="_blank" rel="noopener noreferrer" className="block text-sm font-medium truncate normal-case text-pine underline">{f.name}</a>
               <span className="block text-xs text-muted">{fmtSize(f.size_bytes || 0)} · {fmtDate(String(f.created_at).slice(0, 10))}</span>
-            </button>
+            </div>
+            <a href={links[f.path]?.download || undefined} download={f.name} className="min-h-[44px] px-3 inline-flex items-center text-[13px] font-semibold text-pine">Download</a>
             <button aria-label={`Delete ${f.name}`} onClick={async () => { try { await deleteFile(f); await load(); } catch (e) { toast.error(e); } }} className="w-11 h-11 flex items-center justify-center">
               <Icon name="cross" className="w-5 h-5" />
             </button>
