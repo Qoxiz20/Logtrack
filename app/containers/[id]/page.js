@@ -39,7 +39,7 @@ const DateField = ({ label, v, set }) => (
   <Field label={label}><input type="date" value={v || ''} onChange={(e) => set(e.target.value)} className={inputCls} /></Field>
 );
 
-function StepForm({ n, d, set }) {
+function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick }) {
   const f = (k) => (v) => set(k, v);
   if (n === 1) return (<>
     <Money label="Deposit amount" amount={d.s1_amount} cur={d.s1_currency} onAmount={f('s1_amount')} onCur={f('s1_currency')} />
@@ -52,24 +52,56 @@ function StepForm({ n, d, set }) {
       <input list="lines" value={d.shipping_line || ''} onChange={(e) => set('shipping_line', e.target.value)} className={inputCls} placeholder="e.g. MSC" autoComplete="off" />
       <datalist id="lines">{SHIPPING_LINES.map((l) => <option key={l.name} value={l.name} />)}</datalist>
     </Field>
-    <Tick label="ETA checked on the shipping line site" checked={d.eta_checked_today} onChange={f('eta_checked_today')} />
     <Tick label="B/L step done" checked={d.s2_done} onChange={f('s2_done')} />
   </>);
-  if (n === 3) return (<>
-    <Field label="Container number"><input value={d.container_no || ''} onChange={(e) => set('container_no', e.target.value)} className={inputCls} /></Field>
-    <Tick label="Same as the B/L" checked={d.s3_container_ok} onChange={f('s3_container_ok')} />
-    <Field label="Seal / lock number"><input value={d.seal_no || ''} onChange={(e) => set('seal_no', e.target.value)} className={inputCls} /></Field>
-    <Tick label="Same as the supplier's photo" checked={d.s3_seal_ok} onChange={f('s3_seal_ok')} />
-    <p className="text-xs text-muted normal-case">Add the supplier's photos or zip under Files below.</p>
-    <Tick label="QC OK" checked={d.s3_done} onChange={f('s3_done')} />
-  </>);
+  if (n === 3) {
+    const hasPhoto = qcPhotos.length > 0;
+    return (<>
+      <div>
+        <div className="text-sm font-medium mb-1">Supplier's photos / zip</div>
+        <label className={`w-full min-h-[48px] border-[1.5px] border-dashed border-ink/30 rounded-xl flex items-center justify-center gap-2 text-[15px] font-semibold text-pine cursor-pointer ${qcUploading ? 'opacity-50' : ''}`}>
+          <Icon name="camera" className="w-[22px] h-[22px]" />{qcUploading ? 'Uploading…' : 'Upload supplier photo'}
+          <input type="file" multiple accept="image/*,.zip,application/pdf" className="hidden" onChange={onQcPick} disabled={qcUploading} />
+        </label>
+        {qcPhotos.map((p) => <div key={p.id} className="text-xs text-muted truncate min-h-[28px] flex items-center normal-case">✓ {p.name}</div>)}
+        {!hasPhoto && <p className="text-xs text-amber-ink mt-1 normal-case">Upload the supplier's photo first. Then you can tick “Verified”.</p>}
+      </div>
+      <Field label="Container number"><input value={d.container_no || ''} onChange={(e) => set('container_no', e.target.value)} className={inputCls} /></Field>
+      <Tick label="Verified (same on supplier's photo and shipping line site)" checked={d.s3_container_ok} onChange={hasPhoto ? f('s3_container_ok') : () => {}} />
+      <Field label="Seal / lock number"><input value={d.seal_no || ''} onChange={(e) => set('seal_no', e.target.value)} className={inputCls} /></Field>
+      <Tick label="Verified (same on supplier's photo and shipping line site)" checked={d.s3_seal_ok} onChange={hasPhoto ? f('s3_seal_ok') : () => {}} />
+      <Tick label="QC OK" checked={d.s3_done} onChange={(v) => { if (v && !(hasPhoto && d.s3_container_ok && d.s3_seal_ok)) return; set('s3_done', v); }} />
+      {!d.s3_done && <p className="text-xs text-muted normal-case">QC OK unlocks after the photo is uploaded and both numbers are verified.</p>}
+    </>);
+  }
   if (n === 4) return (<>
     <DateField label="ETA" v={d.eta} set={f('eta')} />
     <div className="grid grid-cols-2 gap-3">
       <Field label="Free days inside port"><input type="number" inputMode="numeric" min="0" value={d.free_days_port ?? ''} onChange={(e) => set('free_days_port', e.target.value)} className={inputCls} /></Field>
       <Field label="Days allowed outside port"><input type="number" inputMode="numeric" min="0" value={d.free_days_outside ?? ''} onChange={(e) => set('free_days_outside', e.target.value)} className={inputCls} /></Field>
     </div>
-    <Tick label="Permit needed" checked={d.permit_needed} onChange={f('permit_needed')} />
+    <Field label="Permit needed?">
+      <select value={d.permit_needed ? 'yes' : 'no'} onChange={(e) => { const yes = e.target.value === 'yes'; set('permit_needed', yes); if (yes && (!d.permits || d.permits.length === 0)) set('permits', [{ agency: '', permit_no: '', expiry_date: '' }]); }} className={inputCls}>
+        <option value="no">No</option><option value="yes">Yes</option>
+      </select>
+    </Field>
+    {d.permit_needed && (
+      <div className="space-y-3">
+        {(d.permits || []).map((p, i) => {
+          const upd = (k, v) => set('permits', d.permits.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+          return (
+            <div key={i} className="border border-line rounded-xl p-3 bg-white space-y-3">
+              <div className="flex items-center justify-between"><span className="text-sm font-bold">Permit {i + 1}</span>
+                {d.permits.length > 1 && <button type="button" onClick={() => set('permits', d.permits.filter((_, j) => j !== i))} className="min-h-[44px] px-2 text-[13px] font-semibold text-rose">Remove</button>}</div>
+              <Field label="Government agency"><input value={p.agency || ''} onChange={(e) => upd('agency', e.target.value)} className={inputCls} placeholder="e.g. the agency that issues it" /></Field>
+              <Field label="Permit number"><input value={p.permit_no || ''} onChange={(e) => upd('permit_no', e.target.value)} className={inputCls} /></Field>
+              <Field label="Permit expiry date"><input type="date" value={p.expiry_date || ''} onChange={(e) => upd('expiry_date', e.target.value)} className={inputCls} /></Field>
+            </div>
+          );
+        })}
+        <button type="button" onClick={() => set('permits', [...(d.permits || []), { agency: '', permit_no: '', expiry_date: '' }])} className="w-full min-h-[44px] border border-line rounded-xl text-[15px] font-semibold text-pine bg-white">+ Add another permit</button>
+      </div>
+    )}
     <Tick label="ETA & permit done" checked={d.s4_done} onChange={f('s4_done')} />
   </>);
   if (n === 5) return (<>
@@ -93,8 +125,8 @@ function StepForm({ n, d, set }) {
     <Tick label="Step done" checked={d.s7_done} onChange={f('s7_done')} />
   </>);
   if (n === 8) return (<>
-    <DateField label="K1 chit date" v={d.s8_date} set={f('s8_date')} />
-    <Tick label="Customs tax complete" checked={d.s8_done} onChange={f('s8_done')} />
+    <DateField label="K1 chit payment date" v={d.s8_date} set={f('s8_date')} />
+    <Tick label="K1 chit paid" checked={d.s8_done} onChange={f('s8_done')} />
   </>);
   if (n === 9) return (<>
     <DateField label="Date loaded into warehouse" v={d.s9_inbound_date} set={f('s9_inbound_date')} />
@@ -123,8 +155,8 @@ export default function ShipmentPage() {
   const [row, setRow] = useState(null);
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState({});
-  const [viewer, setViewer] = useState(null); // { name, url, isImage }
   const [busyFile, setBusyFile] = useState(null);
+  const [qcUploading, setQcUploading] = useState(false);
   const [open, setOpen] = useState(null);       // step number being edited
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
@@ -167,11 +199,15 @@ export default function ShipmentPage() {
   const toEta = row.eta ? daysBetween(today, row.eta) : null;
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
 
-  function openStep(n) {
+  async function openStep(n) {
     if (open === n) { setOpen(null); return; }
     const d = {};
     STEP_COLS[n].forEach((c) => { d[c] = row[c]; });
-    if (n === 2) d.eta_checked_today = false;
+    if (n === 4) {
+      const { data: pm } = await supabase.from('container_permits').select('agency, permit_no, expiry_date').eq('shipment_id', id).order('created_at');
+      d.permits = (pm || []).map((p) => ({ agency: p.agency || '', permit_no: p.permit_no || '', expiry_date: p.expiry_date || '' }));
+      if (d.permit_needed && d.permits.length === 0) d.permits = [{ agency: '', permit_no: '', expiry_date: '' }];
+    }
     setDraft(d); setOpen(n);
   }
 
@@ -186,20 +222,22 @@ export default function ShipmentPage() {
         else if (typeof v === 'string') v = v.trim() || null;
         patch[c] = v;
       });
-      if (n === 2 && draft.eta_checked_today) patch.eta_checked_on = today;
+      if (n === 4 && patch.eta && patch.eta !== row.eta) patch.eta_checked_on = today; // typing a new ETA = you just checked it
+      if (n === 4 && patch.eta && !row.eta_checked_on) patch.eta_checked_on = today;
       if (n === 6 && !patch.s6_type) patch.s6_type = null;
       const { error } = await supabase.from('container_shipments').update(patch).eq('id', id);
       if (error) throw error;
+      if (n === 4) {
+        await supabase.from('container_permits').delete().eq('shipment_id', id);
+        const rows = (patch.permit_needed ? draft.permits || [] : []).filter((p) => p.agency?.trim() || p.permit_no?.trim() || p.expiry_date)
+          .map((p) => ({ shipment_id: id, agency: p.agency?.trim() || null, permit_no: p.permit_no?.trim() || null, expiry_date: p.expiry_date || null }));
+        if (rows.length) { const { error: pe } = await supabase.from('container_permits').insert(rows); if (pe) throw pe; }
+      }
       toast('Saved');
       setOpen(null);
       await load();
     } catch (e) { toast.error(e); }
     setSaving(false);
-  }
-
-  async function markEtaChecked() {
-    const { error } = await supabase.from('container_shipments').update({ eta_checked_on: today }).eq('id', id);
-    if (error) toast.error(error); else { toast('Marked as checked today'); load(); }
   }
 
   async function saveHead() {
@@ -230,20 +268,21 @@ export default function ShipmentPage() {
     await load();
   }
 
-  async function viewFile(f) {
-    setBusyFile(f.id);
-    try {
-      const blob = await fetchBlob(f);
-      setViewer({ name: f.name, url: URL.createObjectURL(blob), isImage: blob.type.startsWith('image/'), isPdf: blob.type === 'application/pdf', blob });
-    } catch (e) { toast.error(e.message || e); }
-    setBusyFile(null);
+  async function onQcPick(e) {
+    const picked = Array.from(e.target.files); e.target.value = '';
+    if (!picked.length) return;
+    setQcUploading(true);
+    const res = await uploadFiles(id, picked, userId, 3);
+    setQcUploading(false);
+    if (res.failed.length) toast.error(`These did not upload: ${res.failed.join(', ')}`); else toast(`${res.ok} photo${res.ok === 1 ? '' : 's'} added`);
+    await load();
   }
+
   async function downloadFile(f) {
     setBusyFile(f.id);
     try { saveBlob(await fetchBlob(f), f.name); } catch (e) { toast.error(e.message || e); }
     setBusyFile(null);
   }
-  function closeViewer() { if (viewer) URL.revokeObjectURL(viewer.url); setViewer(null); }
 
   async function removeShipment() {
     setSaving(true);
@@ -278,7 +317,6 @@ export default function ShipmentPage() {
           {row.shipping_line
             ? <a href={trackingUrl(row.shipping_line)} target="_blank" rel="noopener noreferrer" className="min-h-[44px] px-4 rounded-xl bg-white text-navy text-[15px] font-semibold inline-flex items-center">Open {row.shipping_line} site</a>
             : <span className="text-xs text-white/70 normal-case self-center">Add the shipping line in step 2 to get the “Open site” button.</span>}
-          <button onClick={markEtaChecked} className="min-h-[44px] px-4 rounded-xl border border-white/40 text-[15px] font-semibold">Checked today</button>
         </div>
         {row.bl_number && <p className="text-xs text-white/70 mt-2 normal-case">B/L number to type on the site: {row.bl_number}</p>}
       </div>
@@ -327,8 +365,8 @@ export default function ShipmentPage() {
               </button>
               {isOpen && (
                 <div className="px-4 pb-4 space-y-3 bg-canvas/60">
-                  <StepForm n={s.n} d={draft} set={set} />
-                  <Button full busy={saving} onClick={() => saveStep(s.n)}>Save step {s.n}</Button>
+                  <StepForm n={s.n} d={draft} set={set} qcPhotos={files.filter((x) => x.step === 3)} qcUploading={qcUploading} onQcPick={onQcPick} />
+                  <Button full busy={saving} onClick={() => saveStep(s.n)}>Save</Button>
                 </div>
               )}
             </div>
@@ -375,12 +413,12 @@ export default function ShipmentPage() {
         {files.map((f) => (
           <div key={f.id} className="flex items-center gap-2 min-h-[52px] border-b border-line last:border-0">
             <div className="flex-1 min-w-0">
-              <button onClick={() => viewFile(f)} className="block max-w-full text-left text-sm font-medium truncate normal-case text-pine underline min-h-[24px]">{busyFile === f.id ? 'Opening…' : f.name}</button>
+              <span className="block text-sm font-medium truncate normal-case">{f.step === 3 ? 'QC · ' : ''}{f.name}</span>
               <span className="block text-xs text-muted">{fmtSize(f.size_bytes || 0)} · {fmtDate(String(f.created_at).slice(0, 10))}</span>
               {/* plain links for Grok / other tools that read the page */}
               {links[f.path]?.view && <a href={links[f.path].view} className="sr-only">Direct link to {f.name}</a>}
             </div>
-            <button onClick={() => downloadFile(f)} disabled={busyFile === f.id} className="min-h-[44px] px-3 inline-flex items-center text-[13px] font-semibold text-pine">Download</button>
+            <button onClick={() => downloadFile(f)} disabled={busyFile === f.id} className="min-h-[44px] px-3 inline-flex items-center text-[13px] font-semibold text-pine">{busyFile === f.id ? 'Preparing…' : 'Download'}</button>
             <button aria-label={`Delete ${f.name}`} onClick={async () => { try { await deleteFile(f); await load(); } catch (e) { toast.error(e); } }} className="w-11 h-11 flex items-center justify-center">
               <Icon name="cross" className="w-5 h-5" />
             </button>
@@ -389,22 +427,6 @@ export default function ShipmentPage() {
       </Card>
 
       <Button variant="danger" full onClick={() => setDelOpen(true)}>Delete this shipment</Button>
-      {viewer && (
-        <div className="fixed inset-0 z-[70] bg-ink/70 flex flex-col p-3" onClick={closeViewer}>
-          <div className="bg-white rounded-2xl flex-1 min-h-0 flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2 px-4 min-h-[52px] border-b border-line">
-              <span className="flex-1 min-w-0 truncate text-sm font-semibold normal-case">{viewer.name}</span>
-              <button onClick={() => saveBlob(viewer.blob, viewer.name)} className="min-h-[44px] px-3 text-[13px] font-semibold text-pine">Download</button>
-              <button onClick={closeViewer} className="min-h-[44px] px-3 text-[13px] font-semibold">Close</button>
-            </div>
-            <div className="flex-1 min-h-0 overflow-auto bg-canvas">
-              {viewer.isImage ? <img src={viewer.url} alt={viewer.name} className="max-w-full mx-auto" />
-                : viewer.isPdf ? <object data={viewer.url} type="application/pdf" className="w-full h-full min-h-[60vh]"><p className="p-4 text-sm normal-case">Your browser can't show this PDF here. Tap Download instead.</p></object>
-                : <p className="p-4 text-sm normal-case">This kind of file can't be previewed. Tap Download instead.</p>}
-            </div>
-          </div>
-        </div>
-      )}
       <ConfirmDialog open={delOpen} danger busy={saving} title="Delete this shipment?" message="The shipment and all its files will be removed. This cannot be undone."
         confirmLabel="Delete" onConfirm={removeShipment} onCancel={() => setDelOpen(false)} />
     </Shell>

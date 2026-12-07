@@ -33,3 +33,5 @@ Install this as Part D of `GO_LIVE.md` in the LHG Journey package (run migration
 - Run "WHEELS MIGRATION 20 container tracker.sql" in Supabase once, BEFORE using the new pages.
 - Shipping line links: edit lib/shippingLines.js.
 - Fix: shipment files open in a viewer inside the page and download without a new tab (blank-page problem).
+- Shipment page: files have one Download button only; "Checked today" removed (saving a new ETA counts as checked); QC step has its own photo upload and Verified ticks; step 4 has Permit Yes/No with several permits; all step buttons say Save; step 8 = K1 chit payment date.
+- Run "WHEELS MIGRATION 21 permits and qc photos.sql" once (after 20).
