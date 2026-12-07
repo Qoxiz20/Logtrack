@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { hasPower } from '@/lib/access';
 import { STEPS, STEP_COLS, NUMBER_COLS, DATE_COLS, attention, currentStep, daysBetween, doneCount, fmtDate, missingInfo, stepDone, stepSummary, todayISO } from '@/lib/containers';
 import { SHIPPING_LINES, trackingUrl } from '@/lib/shippingLines';
-import { deleteFile, fmtSize, signedLinks, uploadFiles } from '@/lib/containerFiles';
+import { deleteFile, fetchBlob, fmtSize, saveBlob, signedLinks, uploadFiles } from '@/lib/containerFiles';
 import Shell from '@/components/Shell';
 import { Icon } from '@/components/Icons';
 import { Badge, Button, Card, ConfirmDialog, Field, Highlight, Skeleton, inputCls } from '@/components/ui';
@@ -123,6 +123,8 @@ export default function ShipmentPage() {
   const [row, setRow] = useState(null);
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState({});
+  const [viewer, setViewer] = useState(null); // { name, url, isImage }
+  const [busyFile, setBusyFile] = useState(null);
   const [open, setOpen] = useState(null);       // step number being edited
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
@@ -227,6 +229,21 @@ export default function ShipmentPage() {
     if (res.failed.length) toast.error(`These did not upload: ${res.failed.join(', ')}`); else toast(`${res.ok} file${res.ok === 1 ? '' : 's'} added`);
     await load();
   }
+
+  async function viewFile(f) {
+    setBusyFile(f.id);
+    try {
+      const blob = await fetchBlob(f);
+      setViewer({ name: f.name, url: URL.createObjectURL(blob), isImage: blob.type.startsWith('image/'), isPdf: blob.type === 'application/pdf', blob });
+    } catch (e) { toast.error(e.message || e); }
+    setBusyFile(null);
+  }
+  async function downloadFile(f) {
+    setBusyFile(f.id);
+    try { saveBlob(await fetchBlob(f), f.name); } catch (e) { toast.error(e.message || e); }
+    setBusyFile(null);
+  }
+  function closeViewer() { if (viewer) URL.revokeObjectURL(viewer.url); setViewer(null); }
 
   async function removeShipment() {
     setSaving(true);
@@ -358,10 +375,12 @@ export default function ShipmentPage() {
         {files.map((f) => (
           <div key={f.id} className="flex items-center gap-2 min-h-[52px] border-b border-line last:border-0">
             <div className="flex-1 min-w-0">
-              <a href={links[f.path]?.view || undefined} target="_blank" rel="noopener noreferrer" className="block text-sm font-medium truncate normal-case text-pine underline">{f.name}</a>
+              <button onClick={() => viewFile(f)} className="block max-w-full text-left text-sm font-medium truncate normal-case text-pine underline min-h-[24px]">{busyFile === f.id ? 'Opening…' : f.name}</button>
               <span className="block text-xs text-muted">{fmtSize(f.size_bytes || 0)} · {fmtDate(String(f.created_at).slice(0, 10))}</span>
+              {/* plain links for Grok / other tools that read the page */}
+              {links[f.path]?.view && <a href={links[f.path].view} className="sr-only">Direct link to {f.name}</a>}
             </div>
-            <a href={links[f.path]?.download || undefined} download={f.name} className="min-h-[44px] px-3 inline-flex items-center text-[13px] font-semibold text-pine">Download</a>
+            <button onClick={() => downloadFile(f)} disabled={busyFile === f.id} className="min-h-[44px] px-3 inline-flex items-center text-[13px] font-semibold text-pine">Download</button>
             <button aria-label={`Delete ${f.name}`} onClick={async () => { try { await deleteFile(f); await load(); } catch (e) { toast.error(e); } }} className="w-11 h-11 flex items-center justify-center">
               <Icon name="cross" className="w-5 h-5" />
             </button>
@@ -370,6 +389,22 @@ export default function ShipmentPage() {
       </Card>
 
       <Button variant="danger" full onClick={() => setDelOpen(true)}>Delete this shipment</Button>
+      {viewer && (
+        <div className="fixed inset-0 z-[70] bg-ink/70 flex flex-col p-3" onClick={closeViewer}>
+          <div className="bg-white rounded-2xl flex-1 min-h-0 flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 px-4 min-h-[52px] border-b border-line">
+              <span className="flex-1 min-w-0 truncate text-sm font-semibold normal-case">{viewer.name}</span>
+              <button onClick={() => saveBlob(viewer.blob, viewer.name)} className="min-h-[44px] px-3 text-[13px] font-semibold text-pine">Download</button>
+              <button onClick={closeViewer} className="min-h-[44px] px-3 text-[13px] font-semibold">Close</button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-auto bg-canvas">
+              {viewer.isImage ? <img src={viewer.url} alt={viewer.name} className="max-w-full mx-auto" />
+                : viewer.isPdf ? <object data={viewer.url} type="application/pdf" className="w-full h-full min-h-[60vh]"><p className="p-4 text-sm normal-case">Your browser can't show this PDF here. Tap Download instead.</p></object>
+                : <p className="p-4 text-sm normal-case">This kind of file can't be previewed. Tap Download instead.</p>}
+            </div>
+          </div>
+        </div>
+      )}
       <ConfirmDialog open={delOpen} danger busy={saving} title="Delete this shipment?" message="The shipment and all its files will be removed. This cannot be undone."
         confirmLabel="Delete" onConfirm={removeShipment} onCancel={() => setDelOpen(false)} />
     </Shell>

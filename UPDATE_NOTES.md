@@ -32,4 +32,4 @@ Install this as Part D of `GO_LIVE.md` in the LHG Journey package (run migration
 - Power key: wheels_containers (switch on in LHG Journey - Journey package comes next). Admin always has it.
 - Run "WHEELS MIGRATION 20 container tracker.sql" in Supabase once, BEFORE using the new pages.
 - Shipping line links: edit lib/shippingLines.js.
-- Fix: shipment files now open/download from real links (phones were blocking the old pop-up).
+- Fix: shipment files open in a viewer inside the page and download without a new tab (blank-page problem).
