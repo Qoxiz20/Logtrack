@@ -39,3 +39,5 @@ Install this as Part D of `GO_LIVE.md` in the LHG Journey package (run migration
 - Run "WHEELS MIGRATION 22 locks complete customs.sql" once (after 20 and 21).
 - Round 5 (containers): steps lock only when every field is filled and the done box is ticked; QC "trusted supplier, no photo needed"; cards say "Step x of y · stage" with no done-count; new Permit step (after Deposit, now 12 steps); invoice number shown beside the supplier. Run migration 23.
 - Wheels fix: re-delivered DOs/errors resolve automatically when the new log is completed (database trigger + cleanup of old logs, fixes Nov 19), and DO matching ignores leading zeros. Run migration 24.
+- Round 6: list cards show a small circle-line-circle progress diagram instead of "Step x of y"; the ETA is edited with "Edit ETA" in the blue card (never locks, saving counts as checked today); step 5 (ETA step) now holds free days only. No SQL this round.
+- Round 6b: step "ETA & free days" renamed "D&D free time"; fields are Demurrage (Inside port days) and Detention (Outside port days).

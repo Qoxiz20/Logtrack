@@ -83,12 +83,12 @@ function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick, onDownload, paid
     </>);
   }
   if (n === 4) return (<>
-    <DateField label="ETA" v={d.eta} set={f('eta')} />
+    <p className="text-xs text-muted normal-case">The ETA itself is changed with “Edit ETA” in the blue card at the top.</p>
     <div className="grid grid-cols-2 gap-3">
-      <Field label="Free days inside port"><input type="number" inputMode="numeric" min="0" value={d.free_days_port ?? ''} onChange={(e) => set('free_days_port', e.target.value)} className={inputCls} /></Field>
-      <Field label="Days allowed outside port"><input type="number" inputMode="numeric" min="0" value={d.free_days_outside ?? ''} onChange={(e) => set('free_days_outside', e.target.value)} className={inputCls} /></Field>
+      <Field label="Demurrage (Inside port days)"><input type="number" inputMode="numeric" min="0" value={d.free_days_port ?? ''} onChange={(e) => set('free_days_port', e.target.value)} className={inputCls} /></Field>
+      <Field label="Detention (Outside port days)"><input type="number" inputMode="numeric" min="0" value={d.free_days_outside ?? ''} onChange={(e) => set('free_days_outside', e.target.value)} className={inputCls} /></Field>
     </div>
-    <Tick label="ETA done" checked={d.s4_done} onChange={f('s4_done')} />
+    <Tick label="D&D free time done" checked={d.s4_done} onChange={f('s4_done')} />
   </>);
   if (n === 12) return (<>
     <Field label="Permit needed?">
@@ -184,6 +184,7 @@ export default function ShipmentPage() {
   const [suppliers, setSuppliers] = useState([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
+  const [etaEdit, setEtaEdit] = useState(null);   // new ETA being typed, or null when the box is closed
 
   async function load() {
     const { data, error } = await supabase.from('container_shipments').select('*').eq('id', id).maybeSingle();
@@ -269,8 +270,6 @@ export default function ShipmentPage() {
         else if (typeof v === 'string') v = v.trim() || null;
         patch[c] = v;
       });
-      if (n === 4 && patch.eta && patch.eta !== row.eta) patch.eta_checked_on = today; // typing a new ETA = you just checked it
-      if (n === 4 && patch.eta && !row.eta_checked_on) patch.eta_checked_on = today;
       if (n === 6 && !patch.s6_type) patch.s6_type = null;
       const { error } = await supabase.from('container_shipments').update(patch).eq('id', id);
       if (error) throw error;
@@ -288,6 +287,17 @@ export default function ShipmentPage() {
       await load();
     } catch (e) { toast.error(e); }
     setSaving(false);
+  }
+
+  async function saveEta() {
+    if (!etaEdit) { toast.error('Pick a date first.'); return; }
+    setSaving(true);
+    const { error } = await supabase.from('container_shipments').update({ eta: etaEdit, eta_checked_on: today }).eq('id', id);
+    setSaving(false);
+    if (error) { toast.error(error); return; }
+    toast('ETA saved');
+    setEtaEdit(null);
+    await load();
   }
 
   async function saveHead() {
@@ -361,7 +371,7 @@ export default function ShipmentPage() {
         <div className="text-[28px] font-bold leading-tight">{row.eta ? fmtDate(row.eta) : 'Not set yet'}</div>
         <div className="text-[13px] text-white/70 mt-0.5">
           {toEta !== null && !row.s9_done ? (toEta >= 0 ? `in ${toEta} day${toEta === 1 ? '' : 's'}` : `passed ${-toEta} day${toEta === -1 ? '' : 's'} ago`) : ''}
-          {row.free_days_port != null ? ` · ${row.free_days_port} free days at port` : ''}
+          {row.free_days_port != null ? ` · ${row.free_days_port} demurrage days` : ''}
         </div>
         <div className="text-xs text-white/70 mt-1">{row.eta_checked_on ? `Last checked ${fmtDate(row.eta_checked_on)}` : 'Not checked on the shipping line site yet'}</div>
         <div className="flex flex-wrap gap-2 mt-3">
@@ -369,6 +379,19 @@ export default function ShipmentPage() {
             ? <a href={trackingUrl(row.shipping_line)} target="_blank" rel="noopener noreferrer" className="min-h-[44px] px-4 rounded-xl bg-white text-navy text-[15px] font-semibold inline-flex items-center">Open {row.shipping_line} site</a>
             : <span className="text-xs text-white/70 normal-case self-center">Add the shipping line in step 2 to get the “Open site” button.</span>}
         </div>
+        {!row.completed && etaEdit === null && (
+          <button onClick={() => setEtaEdit(row.eta || today)} className="min-h-[44px] px-4 mt-2 rounded-xl border border-white/40 text-[15px] font-semibold">Edit ETA</button>
+        )}
+        {etaEdit !== null && (
+          <div className="bg-white/10 rounded-xl p-3 mt-3 space-y-2">
+            <div className="text-xs text-white/70">New ETA date</div>
+            <input type="date" value={etaEdit} onChange={(e) => setEtaEdit(e.target.value)} className="w-full min-h-[44px] px-3 rounded-md bg-white text-ink" />
+            <div className="flex gap-2">
+              <button onClick={saveEta} disabled={saving} className="min-h-[44px] px-5 rounded-xl bg-pine text-white text-[15px] font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
+              <button onClick={() => setEtaEdit(null)} className="min-h-[44px] px-4 text-[15px] font-semibold text-white/80">Cancel</button>
+            </div>
+          </div>
+        )}
         {row.bl_number && <p className="text-xs text-white/70 mt-2 normal-case">B/L number to type on the site: {row.bl_number}</p>}
       </div>
 
@@ -376,7 +399,6 @@ export default function ShipmentPage() {
       <Card>
         <div className="flex items-center justify-between mb-3">
           <div className="font-bold">Progress</div>
-          <div className="text-xs text-muted">{cur ? `Step ${stepPos(cur.n)} of ${STEPS.length} · ${cur.label}` : `All ${STEPS.length} steps done`}</div>
         </div>
         <div className="overflow-x-auto -mx-1 px-1 pb-1">
           <div className="flex items-center min-w-max">

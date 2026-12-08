@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import { hasPower } from '@/lib/access';
-import { LIST_COLS, STEPS, attention, currentStep, daysBetween, fmtDate, missingInfo, shipmentYear, stepPos, todayISO } from '@/lib/containers';
+import { LIST_COLS, attention, daysBetween, fmtDate, missingInfo, shipmentYear, todayISO } from '@/lib/containers';
+import MiniProgress from '@/components/MiniProgress';
 import Shell from '@/components/Shell';
 import { Chevron } from '@/components/Icons';
 import { Badge, ButtonLink, Highlight, SkeletonList } from '@/components/ui';
@@ -73,7 +74,6 @@ export default function YearPage() {
 
           <div className="space-y-3">
             {shown.map((r) => {
-              const cur = currentStep(r);
               const toEta = r.eta ? daysBetween(today, r.eta) : null;
               const badge = r.completed ? <Badge tone="pine">Complete</Badge>
                 : r._why[0] ? <Badge tone={r._why[0].tone}>{r._why[0].badge}</Badge>
@@ -100,10 +100,8 @@ export default function YearPage() {
                     </div>
                     <Chevron className="w-4 h-4 text-muted" />
                   </div>
-                  <div className="flex items-center justify-between gap-3 mt-3">
-                    <div className="text-xs text-muted min-w-0">
-                      {cur ? `Step ${stepPos(cur.n)} of ${STEPS.length} · ${cur.label}` : `All ${STEPS.length} steps done`}
-                    </div>
+                  <div className="flex items-end justify-between gap-3 mt-3">
+                    <div className="min-w-0 overflow-hidden"><MiniProgress row={r} /></div>
                     {badge}
                   </div>
                 </Link>
