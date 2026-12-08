@@ -37,3 +37,5 @@ Install this as Part D of `GO_LIVE.md` in the LHG Journey package (run migration
 - Run "WHEELS MIGRATION 21 permits and qc photos.sql" once (after 20).
 - Round 4: names changed (Lorry, Lorry outbound, Container inbound); containers grouped in YEAR folders by invoice year; list cards show invoice date + ETA big; steps lock after Save (admin unlocks); "Container complete" (locks everything, admin reopens); only admin deletes; step 8 "paid by Us / Forwarder" with a reminder in step 11; step summaries show the date first in bold; files upload only in Invoice details (and QC photos in step 3).
 - Run "WHEELS MIGRATION 22 locks complete customs.sql" once (after 20 and 21).
+- Round 5 (containers): steps lock only when every field is filled and the done box is ticked; QC "trusted supplier, no photo needed"; cards say "Step x of y · stage" with no done-count; new Permit step (after Deposit, now 12 steps); invoice number shown beside the supplier. Run migration 23.
+- Wheels fix: re-delivered DOs/errors resolve automatically when the new log is completed (database trigger + cleanup of old logs, fixes Nov 19), and DO matching ignores leading zeros. Run migration 24.

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import { hasPower, isAdminUser } from '@/lib/access';
-import { STEPS, STEP_COLS, NUMBER_COLS, DATE_COLS, attention, currentStep, daysBetween, doneCount, fmtDate, missingInfo, shipmentYear, stepDone, stepLine, todayISO } from '@/lib/containers';
+import { STEPS, STEP_COLS, NUMBER_COLS, DATE_COLS, attention, currentStep, daysBetween, doneCount, fmtDate, isStepComplete, missingInfo, shipmentYear, stepDone, stepLine, stepPos, todayISO } from '@/lib/containers';
 import { SHIPPING_LINES, trackingUrl } from '@/lib/shippingLines';
 import { deleteFile, fetchBlob, fmtSize, saveBlob, signedLinks, uploadFiles } from '@/lib/containerFiles';
 import Shell from '@/components/Shell';
@@ -56,7 +56,10 @@ function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick, onDownload, paid
   </>);
   if (n === 3) {
     const hasPhoto = qcPhotos.length > 0;
+    const free = !!d.s3_no_photo;               // trusted supplier: nothing is required
+    const canVerify = hasPhoto || free;
     return (<>
+      <Tick label="Trusted supplier: no photo needed" checked={d.s3_no_photo} onChange={f('s3_no_photo')} />
       <div>
         <div className="text-sm font-medium mb-1">Supplier's photos / zip</div>
         <label className={`w-full min-h-[48px] border-[1.5px] border-dashed border-ink/30 rounded-xl flex items-center justify-center gap-2 text-[15px] font-semibold text-pine cursor-pointer ${qcUploading ? 'opacity-50' : ''}`}>
@@ -69,14 +72,14 @@ function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick, onDownload, paid
             <button type="button" onClick={() => onDownload(p)} className="min-h-[44px] px-3 text-[13px] font-semibold text-pine">Download</button>
           </div>
         ))}
-        {!hasPhoto && <p className="text-xs text-amber-ink mt-1 normal-case">Upload the supplier's photo first. Then you can tick “Verified”.</p>}
+        {!canVerify && <p className="text-xs text-amber-ink mt-1 normal-case">Upload the supplier's photo first (or tick “Trusted supplier”). Then you can tick “Verified”.</p>}
       </div>
       <Field label="Container number"><input value={d.container_no || ''} onChange={(e) => set('container_no', e.target.value)} className={inputCls} /></Field>
-      <Tick label="Verified (same on supplier's photo and shipping line site)" checked={d.s3_container_ok} onChange={hasPhoto ? f('s3_container_ok') : () => {}} />
+      <Tick label="Verified (same on supplier's photo and shipping line site)" checked={d.s3_container_ok} onChange={canVerify ? f('s3_container_ok') : () => {}} />
       <Field label="Seal / lock number"><input value={d.seal_no || ''} onChange={(e) => set('seal_no', e.target.value)} className={inputCls} /></Field>
-      <Tick label="Verified (same on supplier's photo and shipping line site)" checked={d.s3_seal_ok} onChange={hasPhoto ? f('s3_seal_ok') : () => {}} />
-      <Tick label="QC OK" checked={d.s3_done} onChange={(v) => { if (v && !(hasPhoto && d.s3_container_ok && d.s3_seal_ok)) return; set('s3_done', v); }} />
-      {!d.s3_done && <p className="text-xs text-muted normal-case">QC OK unlocks after the photo is uploaded and both numbers are verified.</p>}
+      <Tick label="Verified (same on supplier's photo and shipping line site)" checked={d.s3_seal_ok} onChange={canVerify ? f('s3_seal_ok') : () => {}} />
+      <Tick label="QC OK" checked={d.s3_done} onChange={(v) => { if (v && !free && !(hasPhoto && d.s3_container_ok && d.s3_seal_ok)) return; set('s3_done', v); }} />
+      {!d.s3_done && !free && <p className="text-xs text-muted normal-case">QC OK unlocks after the photo is uploaded and both numbers are verified.</p>}
     </>);
   }
   if (n === 4) return (<>
@@ -85,6 +88,9 @@ function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick, onDownload, paid
       <Field label="Free days inside port"><input type="number" inputMode="numeric" min="0" value={d.free_days_port ?? ''} onChange={(e) => set('free_days_port', e.target.value)} className={inputCls} /></Field>
       <Field label="Days allowed outside port"><input type="number" inputMode="numeric" min="0" value={d.free_days_outside ?? ''} onChange={(e) => set('free_days_outside', e.target.value)} className={inputCls} /></Field>
     </div>
+    <Tick label="ETA done" checked={d.s4_done} onChange={f('s4_done')} />
+  </>);
+  if (n === 12) return (<>
     <Field label="Permit needed?">
       <select value={d.permit_needed ? 'yes' : 'no'} onChange={(e) => { const yes = e.target.value === 'yes'; set('permit_needed', yes); if (yes && (!d.permits || d.permits.length === 0)) set('permits', [{ agency: '', permit_no: '', expiry_date: '' }]); }} className={inputCls}>
         <option value="no">No</option><option value="yes">Yes</option>
@@ -107,7 +113,7 @@ function StepForm({ n, d, set, qcPhotos, qcUploading, onQcPick, onDownload, paid
         <button type="button" onClick={() => set('permits', [...(d.permits || []), { agency: '', permit_no: '', expiry_date: '' }])} className="w-full min-h-[44px] border border-line rounded-xl text-[15px] font-semibold text-pine bg-white">+ Add another permit</button>
       </div>
     )}
-    <Tick label="ETA & permit done" checked={d.s4_done} onChange={f('s4_done')} />
+    <Tick label="Permit done" checked={d.s12_done} onChange={f('s12_done')} />
   </>);
   if (n === 5) return (<>
     <Money label="Final payment" amount={d.s5_amount} cur={d.s5_currency} onAmount={f('s5_amount')} onCur={f('s5_currency')} />
@@ -166,6 +172,7 @@ export default function ShipmentPage() {
   const [row, setRow] = useState(null);
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState({});
+  const [permits, setPermits] = useState([]);
   const [busyFile, setBusyFile] = useState(null);
   const [qcUploading, setQcUploading] = useState(false);
   const [open, setOpen] = useState(null);       // step number being edited
@@ -185,6 +192,8 @@ export default function ShipmentPage() {
     const { data: fl } = await supabase.from('container_files').select('*').eq('shipment_id', id).order('created_at', { ascending: false });
     setFiles(fl || []);
     setLinks(await signedLinks(fl || []));
+    const { data: pm } = await supabase.from('container_permits').select('agency, permit_no, expiry_date').eq('shipment_id', id).order('created_at');
+    setPermits(pm || []);
   }
   useEffect(() => {
     (async () => {
@@ -213,7 +222,8 @@ export default function ShipmentPage() {
   const toEta = row.eta ? daysBetween(today, row.eta) : null;
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
   const lockedSet = new Set(row.locked_steps || []);
-  const isLocked = (n) => row.completed || lockedSet.has(n);
+  const ctxFor = () => ({ permits, qcPhotos: files.filter((x) => x.step === 3) });
+  const isLocked = (n) => row.completed || (lockedSet.has(n) && isStepComplete(row, n, ctxFor()));
 
   async function lockStep(n, on) {
     const next = on ? [...new Set([...(row.locked_steps || []), n])] : (row.locked_steps || []).filter((x) => x !== n);
@@ -237,10 +247,10 @@ export default function ShipmentPage() {
 
   async function openStep(n) {
     if (open === n) { setOpen(null); return; }
-    if (isLocked(n)) { toast(row.completed ? 'This container is complete' : 'Saved and locked. Only the admin can unlock it.'); return; }
+    if (isLocked(n)) { toast(row.completed ? 'This container is complete' : 'This step is complete and locked. Only the admin can unlock it.'); return; }
     const d = {};
     STEP_COLS[n].forEach((c) => { d[c] = row[c]; });
-    if (n === 4) {
+    if (n === 12) {
       const { data: pm } = await supabase.from('container_permits').select('agency, permit_no, expiry_date').eq('shipment_id', id).order('created_at');
       d.permits = (pm || []).map((p) => ({ agency: p.agency || '', permit_no: p.permit_no || '', expiry_date: p.expiry_date || '' }));
       if (d.permit_needed && d.permits.length === 0) d.permits = [{ agency: '', permit_no: '', expiry_date: '' }];
@@ -264,13 +274,15 @@ export default function ShipmentPage() {
       if (n === 6 && !patch.s6_type) patch.s6_type = null;
       const { error } = await supabase.from('container_shipments').update(patch).eq('id', id);
       if (error) throw error;
-      if (n === 4) {
+      if (n === 12) {
         await supabase.from('container_permits').delete().eq('shipment_id', id);
         const rows = (patch.permit_needed ? draft.permits || [] : []).filter((p) => p.agency?.trim() || p.permit_no?.trim() || p.expiry_date)
           .map((p) => ({ shipment_id: id, agency: p.agency?.trim() || null, permit_no: p.permit_no?.trim() || null, expiry_date: p.expiry_date || null }));
         if (rows.length) { const { error: pe } = await supabase.from('container_permits').insert(rows); if (pe) throw pe; }
       }
-      await lockStep(n, true);
+      const freshRow = { ...row, ...patch };
+      const freshPermits = n === 12 ? (patch.permit_needed ? (draft.permits || []).filter((p) => p.agency?.trim() || p.permit_no?.trim() || p.expiry_date) : []) : permits;
+      await lockStep(n, isStepComplete(freshRow, n, { permits: freshPermits, qcPhotos: files.filter((x) => x.step === 3) }));
       toast('Saved');
       setOpen(null);
       await load();
@@ -291,7 +303,7 @@ export default function ShipmentPage() {
         await supabase.from('container_suppliers').insert({ name: supplier });
         setSuppliers([...suppliers, supplier]);
       }
-      await lockStep(0, true);
+      await lockStep(0, isStepComplete({ ...row, supplier_name: supplier, invoice_number: head.invoice_number.trim(), invoice_date: head.invoice_date }, 0));
       toast('Saved'); setHead(null); await load();
     } catch (e) { toast.error(e); }
     setSaving(false);
@@ -364,7 +376,7 @@ export default function ShipmentPage() {
       <Card>
         <div className="flex items-center justify-between mb-3">
           <div className="font-bold">Progress</div>
-          <div className="text-xs text-muted">{doneCount(row)} of {STEPS.length} done</div>
+          <div className="text-xs text-muted">{cur ? `Step ${stepPos(cur.n)} of ${STEPS.length} · ${cur.label}` : `All ${STEPS.length} steps done`}</div>
         </div>
         <div className="overflow-x-auto -mx-1 px-1 pb-1">
           <div className="flex items-center min-w-max">
@@ -373,9 +385,9 @@ export default function ShipmentPage() {
               const isCur = cur?.n === s.n;
               return (
                 <div key={s.n} className="flex items-center">
-                  <button onClick={() => openStep(s.n)} aria-label={`Step ${s.n}: ${s.label}`} className="flex flex-col items-center gap-1 w-[68px]">
+                  <button onClick={() => openStep(s.n)} aria-label={`Step ${i + 1}: ${s.label}`} className="flex flex-col items-center gap-1 w-[68px]">
                     <span className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold border-2 ${done ? 'bg-pine border-pine text-white' : isCur ? 'bg-white border-pine text-pine' : 'bg-white border-line text-muted'}`}>
-                      {done ? <svg viewBox="0 0 24 24" className="w-5 h-5"><path d="M5 12.5 L10 17.5 L19 7" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg> : s.n}
+                      {done ? <svg viewBox="0 0 24 24" className="w-5 h-5"><path d="M5 12.5 L10 17.5 L19 7" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg> : i + 1}
                     </span>
                     <span className={`text-[10px] leading-tight text-center ${isCur ? 'font-bold text-ink' : 'text-muted'}`}>{s.short}</span>
                   </button>
@@ -389,15 +401,15 @@ export default function ShipmentPage() {
 
       {/* All steps (tap to fill in) */}
       <Card className="!p-0 overflow-hidden">
-        {STEPS.map((s) => {
+        {STEPS.map((s, idx) => {
           const done = stepDone(row, s.n);
           const isOpen = open === s.n;
-          const line = stepLine(row, s.n);
+          const line = stepLine(row, s.n, permits);
           return (
             <div key={s.n} className="border-b border-line last:border-0">
               <div className="w-full flex items-center gap-3 min-h-[60px] px-4 py-2">
                 <button onClick={() => openStep(s.n)} className="flex-1 min-w-0 flex items-center gap-3 text-left min-h-[44px]">
-                  <span className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-sm font-bold border-2 ${done ? 'bg-pine border-pine text-white' : 'bg-white border-line text-muted'}`}>{done ? '✓' : s.n}</span>
+                  <span className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-sm font-bold border-2 ${done ? 'bg-pine border-pine text-white' : 'bg-white border-line text-muted'}`}>{done ? '✓' : idx + 1}</span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-[15px] font-semibold">{s.label}</span>
                     <span className="block text-xs text-muted truncate normal-case">

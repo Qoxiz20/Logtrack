@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import { hasPower } from '@/lib/access';
-import { LIST_COLS, STEPS, attention, currentStep, daysBetween, doneCount, fmtDate, missingInfo, shipmentYear, todayISO } from '@/lib/containers';
+import { LIST_COLS, STEPS, attention, currentStep, daysBetween, fmtDate, missingInfo, shipmentYear, stepPos, todayISO } from '@/lib/containers';
 import Shell from '@/components/Shell';
 import { Chevron } from '@/components/Icons';
 import { Badge, ButtonLink, Highlight, SkeletonList } from '@/components/ui';
@@ -82,7 +82,10 @@ export default function YearPage() {
                 <Link key={r.id} href={`/containers/${r.id}`} className="block bg-white border border-line rounded-2xl p-4 hover:border-pine/40 transition">
                   <div className="flex items-center gap-3">
                     <div className="flex-1 min-w-0">
-                      <div className="text-[13px] text-muted truncate">{r.supplier_name || 'Supplier not set'}</div>
+                      <div className="text-[13px] text-muted truncate">
+                        {r.supplier_name || 'Supplier not set'}
+                        {r.invoice_number && <span className="font-semibold text-ink"> · INV {r.invoice_number}</span>}
+                      </div>
                       <div className="grid grid-cols-2 gap-3 mt-1">
                         <div className="min-w-0">
                           <div className="text-[11px] font-semibold text-muted">INVOICE DATE</div>
@@ -99,7 +102,7 @@ export default function YearPage() {
                   </div>
                   <div className="flex items-center justify-between gap-3 mt-3">
                     <div className="text-xs text-muted min-w-0">
-                      {cur ? `Step ${cur.n} of ${STEPS.length} · ${cur.label}` : 'All 11 steps done'} · {doneCount(r)} done
+                      {cur ? `Step ${stepPos(cur.n)} of ${STEPS.length} · ${cur.label}` : `All ${STEPS.length} steps done`}
                     </div>
                     {badge}
                   </div>

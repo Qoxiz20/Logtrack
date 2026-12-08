@@ -118,7 +118,7 @@ export default function HomePage() {
                   return (
                     <Link key={r.id} href={`/containers/${r.id}`} className="flex items-center gap-3 min-h-[56px] border-b border-line last:border-0">
                       <div className="flex-1 min-w-0">
-                        <div className="text-[15px] font-semibold truncate">{r.supplier_name || 'Supplier not set'}{r.invoice_number ? ` · ${r.invoice_number}` : ''}</div>
+                        <div className="text-[15px] font-semibold truncate">{r.supplier_name || 'Supplier not set'}{r.invoice_number ? ` · INV ${r.invoice_number}` : ''}</div>
                         <div className="text-xs text-muted normal-case">{why.text}</div>
                       </div>
                       <Badge tone={why.tone}>{why.badge}</Badge>

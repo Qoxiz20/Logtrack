@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabaseClient';
 import { REWARD_THRESHOLD, REWARD_AMOUNT, computeRewardEarned } from '@/lib/reward';
 import Shell from '@/components/Shell';
+import { sameDO } from '@/lib/doNumber';
 import CrewSelect from '@/components/CrewSelect';
 import { Icon } from '@/components/Icons';
 import { Button, Field, Highlight } from '@/components/ui';
@@ -264,7 +265,7 @@ export default function NewLogPage() {
     updateRow(setToDelivery)(i, 'invoice', digits);
     const full = `DO-${digits}`;
 
-    const matchedUndelivered = outstandingUndelivered.find((u) => u.invoice_number === full);
+    const matchedUndelivered = outstandingUndelivered.find((u) => sameDO(u.invoice_number, full));
     if (matchedUndelivered) {
       updateRow(setToDelivery)(i, 'mode', 'unresolved');
       updateRow(setToDelivery)(i, 'customer', matchedUndelivered.customer);
@@ -274,7 +275,7 @@ export default function NewLogPage() {
       return;
     }
 
-    const matchedError = outstandingErrors.find((er) => er.invoice_number === full);
+    const matchedError = outstandingErrors.find((er) => sameDO(er.invoice_number, full));
     if (matchedError) {
       updateRow(setToDelivery)(i, 'mode', 'unresolved');
       updateRow(setToDelivery)(i, 'resolvesErrorId', matchedError.id);
