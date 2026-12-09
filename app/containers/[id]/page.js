@@ -289,13 +289,14 @@ export default function ShipmentPage() {
     setSaving(false);
   }
 
-  async function saveEta() {
-    if (!etaEdit) { toast.error('Pick a date first.'); return; }
+  // date = a new ETA, or null to make the ETA "not known" again
+  async function saveEta(date) {
     setSaving(true);
-    const { error } = await supabase.from('container_shipments').update({ eta: etaEdit, eta_checked_on: today }).eq('id', id);
+    const patch = date ? { eta: date, eta_checked_on: today } : { eta: null };
+    const { error } = await supabase.from('container_shipments').update(patch).eq('id', id);
     setSaving(false);
     if (error) { toast.error(error); return; }
-    toast('ETA saved');
+    toast(date ? 'ETA saved' : 'ETA cleared');
     setEtaEdit(null);
     await load();
   }
@@ -387,8 +388,9 @@ export default function ShipmentPage() {
             <div className="text-xs text-white/70">New ETA date</div>
             <input type="date" value={etaEdit} onChange={(e) => setEtaEdit(e.target.value)} className="w-full min-h-[44px] px-3 rounded-md bg-white text-ink" />
             <div className="flex gap-2">
-              <button onClick={saveEta} disabled={saving} className="min-h-[44px] px-5 rounded-xl bg-pine text-white text-[15px] font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
+              <button onClick={() => saveEta(etaEdit)} disabled={saving || !etaEdit} className="min-h-[44px] px-5 rounded-xl bg-pine text-white text-[15px] font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
               <button onClick={() => setEtaEdit(null)} className="min-h-[44px] px-4 text-[15px] font-semibold text-white/80">Cancel</button>
+              {row.eta && <button onClick={() => saveEta(null)} disabled={saving} className="min-h-[44px] px-4 text-[15px] font-semibold text-white/80 ml-auto">Clear ETA</button>}
             </div>
           </div>
         )}

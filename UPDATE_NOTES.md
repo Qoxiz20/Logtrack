@@ -41,3 +41,4 @@ Install this as Part D of `GO_LIVE.md` in the LHG Journey package (run migration
 - Wheels fix: re-delivered DOs/errors resolve automatically when the new log is completed (database trigger + cleanup of old logs, fixes Nov 19), and DO matching ignores leading zeros. Run migration 24.
 - Round 6: list cards show a small circle-line-circle progress diagram instead of "Step x of y"; the ETA is edited with "Edit ETA" in the blue card (never locks, saving counts as checked today); step 5 (ETA step) now holds free days only. No SQL this round.
 - Round 6b: step "ETA & free days" renamed "D&D free time"; fields are Demurrage (Inside port days) and Detention (Outside port days).
+- Round 7: "Clear ETA" (back to not known); permit expiry date(s) shown small on each container card.

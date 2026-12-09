@@ -24,6 +24,7 @@ export default function YearPage() {
   const [allowed, setAllowed] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [filter, setFilter] = useState('all');
+  const [permitExp, setPermitExp] = useState({});   // shipment id -> sorted permit expiry dates
 
   useEffect(() => {
     (async () => {
@@ -33,6 +34,11 @@ export default function YearPage() {
       if (!ok) return;
       const { data, error } = await supabase.from('container_shipments').select(LIST_COLS);
       if (error) { setLoadError(error.message); return; }
+      const { data: pm } = await supabase.from('container_permits').select('shipment_id, expiry_date').not('expiry_date', 'is', null);
+      const map = {};
+      (pm || []).forEach((p) => { (map[p.shipment_id] ||= []).push(p.expiry_date); });
+      Object.values(map).forEach((a) => a.sort());
+      setPermitExp(map);
       setRows((data || []).filter((r) => String(shipmentYear(r)) === String(year))
         .sort((a, b) => String(b.invoice_date || b.created_at).localeCompare(String(a.invoice_date || a.created_at))));
     })();
@@ -100,6 +106,9 @@ export default function YearPage() {
                     </div>
                     <Chevron className="w-4 h-4 text-muted" />
                   </div>
+                  {!r.completed && permitExp[r.id]?.length > 0 && (
+                    <div className="text-xs text-muted mt-2">Permit expires {permitExp[r.id].map((d) => fmtDate(d)).join(' · ')}</div>
+                  )}
                   <div className="flex items-end justify-between gap-3 mt-3">
                     <div className="min-w-0 overflow-hidden"><MiniProgress row={r} /></div>
                     {badge}
